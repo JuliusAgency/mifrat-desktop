@@ -58,7 +58,11 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npx electron-builder --config electron-builder.config.js ${{ matrix.args }} --publish always
+        shell: bash
+        run: |
+          # An empty CSC_LINK reads as a file path: without the secrets, drop it.
+          if [ -z "$CSC_LINK" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
+          npx electron-builder --config electron-builder.config.js ${{ matrix.args }} --publish always
 
   publish:
     needs: build
