@@ -1,0 +1,55 @@
+{
+  "name": "mifrat-desktop",
+  "productName": "Mifrat",
+  "version": "1.0.0",
+  "description": "Mifrat for Windows and Mac",
+  "homepage": "https://www.mifrat.com",
+  "author": "Julius Agency",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "dist:mac": "electron-builder --mac --x64 --arm64 --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.mifrat.desktop",
+    "productName": "Mifrat",
+    "copyright": "Julius Agency",
+    "files": ["main.js", "offline.html", "build/icon.png"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "protocols": [{ "name": "Mifrat", "schemes": ["mifrat"] }],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "JuliusAgency",
+        "repo": "mifrat-desktop",
+        "releaseType": "draft"
+      }
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "Mifrat-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "Mifrat"
+    },
+    "mac": {
+      "target": ["dmg", "zip"],
+      "category": "public.app-category.productivity",
+      "artifactName": "Mifrat-mac-${arch}.${ext}",
+      "identity": null
+    },
+    "dmg": { "artifactName": "Mifrat-mac-${arch}.${ext}" }
+  }
+}

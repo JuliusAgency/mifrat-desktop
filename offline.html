@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <title>Mifrat</title>
+    <style>
+      body {
+        margin: 0;
+        height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #f5f5f7;
+        color: #1d1d1f;
+        font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+        text-align: center;
+      }
+      h1 { font-size: 20px; margin: 0 0 6px; }
+      p { margin: 0 0 20px; color: #6e6e73; }
+      button {
+        border: 0;
+        border-radius: 999px;
+        padding: 10px 22px;
+        background: #7c3aed;
+        color: #fff;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>No connection</h1>
+      <p dir="rtl">אין חיבור לאינטרנט. בדקו את החיבור ונסו שוב.</p>
+      <p>Check your internet connection and try again.</p>
+      <button id="retry" type="button">Try again · נסו שוב</button>
+    </main>
+    <script>
+      var target = new URLSearchParams(location.search).get("retry");
+      var safe = "https://mifrat.com/Dashboard";
+      try {
+        var u = new URL(target);
+        if (u.protocol === "https:" && /(^|\.)mifrat\.com$/.test(u.hostname)) safe = u.href;
+      } catch (e) {}
+      document.getElementById("retry").onclick = function () {
+        location.href = safe;
+      };
+      window.addEventListener("online", function () {
+        location.href = safe;
+      });
+    </script>
+  </body>
+</html>
