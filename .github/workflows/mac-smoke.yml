@@ -21,6 +21,8 @@ jobs:
           # A real Intel Mac: under Rosetta the Intel build's window renders black.
           - arch: x64
             runner: macos-15-intel
+            # The Intel runner has no GPU, so Chromium renders in software there.
+            flags: --disable-gpu
     runs-on: ${{ matrix.runner }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -37,7 +39,7 @@ jobs:
 
       - name: Launch and check it loads Mifrat
         run: |
-          /Applications/Mifrat.app/Contents/MacOS/Mifrat --remote-debugging-port=9222 > app.log 2>&1 &
+          /Applications/Mifrat.app/Contents/MacOS/Mifrat --remote-debugging-port=9222 ${{ matrix.flags }} > app.log 2>&1 &
           for i in $(seq 1 60); do
             curl -s http://127.0.0.1:9222/json | grep -q '"url": "https://mifrat.com' && break
             sleep 2
