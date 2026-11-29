@@ -1,7 +1,7 @@
 // Mifrat desktop: a window onto https://mifrat.com.
 //
 // The web app does the work; this shell adds a window, a taskbar/Dock icon,
-// the mifrat:// link for Google sign-in, and updates.
+// the mifrat:// links for Google sign-in and passkeys, and updates.
 //
 // Google refuses sign-in inside embedded browsers, so a navigation to
 // accounts.google.com opens the system browser instead, through the web
@@ -9,6 +9,12 @@
 // sends its answer to mifrat://google-auth?…. This app then loads
 // /AppLogin?… in its own window, where the PKCE verifier waits, and the web
 // app finishes the sign-in (the same hand-off the mobile hub app uses).
+//
+// Passkeys: on macOS this embedded Chromium cannot reach iCloud Keychain /
+// Touch ID, so the web app runs the passkey step in the system browser
+// (/passkey-app.html), which answers with mifrat://passkey?state=…&response=….
+// This app hands that link to the page that is waiting for it, without
+// reloading it (src/features/auth/api/desktopPasskey.js in the web app).
 
 const { app, BrowserWindow, Menu, dialog, shell, session } = require("electron");
 const path = require("node:path");
@@ -65,7 +71,10 @@ else app.setAsDefaultProtocolClient(PROTOCOL);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
-/** mifrat://google-auth?state=…&code=… → /AppLogin?state=…&code=… */
+/**
+ * mifrat://google-auth?state=…&code=… → load /AppLogin?state=…&code=…
+ * mifrat://passkey?…                   → hand the link to the waiting page
+ */
 function handleLink(link) {
   const u = parse(link);
   if (!u || u.protocol !== `${PROTOCOL}:`) return;
@@ -74,6 +83,12 @@ function handleLink(link) {
     return;
   }
   if (u.hostname === "google-auth") win.loadURL(`${ORIGIN}/AppLogin${u.search}`);
+  if (u.hostname === "passkey" && isMifrat(win.webContents.getURL()))
+    win.webContents
+      .executeJavaScript(
+        `window.dispatchEvent(new CustomEvent("mifrat-desktop-link", { detail: ${JSON.stringify(u.href)} }))`,
+      )
+      .catch(() => {});
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -182,15 +197,17 @@ function setupPermissions() {
 }
 
 // ---- Updates -----------------------------------------------------------------
-// Windows downloads and installs on quit. An unsigned Mac app cannot replace
-// itself, so the Mac build only checks and offers the new download.
+// Windows, and a Mac build signed with a Developer ID, download and install on
+// quit. An ad-hoc signed Mac app cannot replace itself, so it only checks and
+// offers the new download.
 
 function setupUpdates() {
   if (!app.isPackaged) return;
   autoUpdater.on("error", () => {
     /* offline or no release yet: try again next launch */
   });
-  if (process.platform === "darwin") {
+  const { mifratMacSigned } = require("./package.json");
+  if (process.platform === "darwin" && !mifratMacSigned) {
     autoUpdater.autoDownload = false;
     autoUpdater.on("update-available", async (info) => {
       const { response } = await dialog.showMessageBox({

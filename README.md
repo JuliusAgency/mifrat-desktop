@@ -29,16 +29,21 @@ that tab opens `mifrat://google-auth?…`, which this app registers, and the app
 finishes the sign-in in its own window (the same hand-off as the mobile hub
 app). Apple's sign-in popup and Stripe checkout stay inside the app.
 
-Updates: Windows downloads new versions and installs them on quit. The
-unsigned Mac app cannot replace itself, so it tells you about a new version
-and opens the download.
+Passkeys on macOS: Electron can't use iCloud Keychain or Touch ID, so the web
+app runs the passkey step in the default browser
+(`https://mifrat.com/passkey-app.html`). The browser replies with
+`mifrat://passkey?…`, and the app passes that to the page that is waiting.
+
+Updates: Windows downloads new versions and installs them on quit, and so does
+a Mac app signed with a Developer ID. The ad-hoc signed Mac app cannot replace
+itself, so it tells you about a new version and opens the download.
 
 ## Develop
 
 ```sh
 npm install
 npm start          # run against mifrat.com
-npm run dist:win   # local Windows installer in dist/
+npm run dist:win   # local Windows installer in dist/ (settings: electron-builder.config.js)
 ```
 
 ## Release
@@ -50,13 +55,34 @@ The `release` workflow builds Windows (x64) and Mac (Intel + Apple Silicon) on
 GitHub's runners and publishes the release. The download links always point at
 the newest one.
 
-## Signing (later)
+## Apple signing (removes the macOS warning)
 
-- **Mac:** an Apple Developer ID certificate and notarization. Add the secrets
-  `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and
-  `APPLE_TEAM_ID`, replace `"identity": "-"` (ad-hoc signing) with the certificate, remove
-  `"hardenedRuntime": false` and `CSC_IDENTITY_AUTO_DISCOVERY`,
-  and set `"notarize": true`. With signing, Mac auto-update can install like
-  Windows does.
-- **Windows:** a code-signing certificate (`WIN_CSC_LINK` and
-  `WIN_CSC_KEY_PASSWORD`) removes the SmartScreen warning.
+The release workflow signs the Mac app with a Developer ID and has Apple
+notarize it as soon as these repository secrets exist; until then the Mac app
+is ad-hoc signed and needs **Open Anyway** once. A signed Mac app also installs
+its own updates, like Windows.
+
+1. Join the Apple Developer Program (https://developer.apple.com/programs/,
+   99 USD a year; an organization needs a D-U-N-S number).
+2. In Xcode › Settings › Accounts › Manage Certificates (or
+   developer.apple.com › Certificates), create a **Developer ID Application**
+   certificate. In Keychain Access, export it with its private key as a .p12
+   file with a password.
+3. At https://account.apple.com › Sign-In and Security › App-Specific
+   Passwords, create one for "Mifrat notarization".
+4. Find the Team ID at https://developer.apple.com/account › Membership.
+5. Add the secrets (run in this folder; each command asks for the value):
+
+   ```sh
+   base64 -i DeveloperID.p12 | gh secret set MAC_CERTIFICATE_P12_BASE64
+   gh secret set MAC_CERTIFICATE_PASSWORD
+   gh secret set APPLE_ID
+   gh secret set APPLE_APP_SPECIFIC_PASSWORD
+   gh secret set APPLE_TEAM_ID
+   ```
+
+6. Release a new version (bump `version`, tag, push). The `mac-smoke`
+   workflow then checks that Gatekeeper accepts the app as notarized.
+
+**Windows:** a code-signing certificate (`WIN_CSC_LINK` and
+`WIN_CSC_KEY_PASSWORD`) would remove the SmartScreen warning.

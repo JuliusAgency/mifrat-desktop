@@ -38,7 +38,14 @@ jobs:
           codesign --verify --deep --strict --verbose=2 /Applications/Mifrat.app
           # Mark it as downloaded by Safari, as on a real download, and launch it that way.
           xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" /Applications/Mifrat.app
-          spctl --assess --type execute -vv /Applications/Mifrat.app || true
+          # A Developer ID build must pass Gatekeeper as notarized; an ad-hoc one
+          # is expected to be rejected (the user clicks Open Anyway once).
+          if codesign -dv --verbose=2 /Applications/Mifrat.app 2>&1 | grep -q "Authority=Developer ID Application"; then
+            spctl --assess --type execute -vv /Applications/Mifrat.app
+            xcrun stapler validate /Applications/Mifrat.app
+          else
+            spctl --assess --type execute -vv /Applications/Mifrat.app || true
+          fi
           # A person approves the first launch (Open Anyway), which clears the mark; a
           # headless runner cannot click that dialog, so clear it here.
           xattr -d com.apple.quarantine /Applications/Mifrat.app
