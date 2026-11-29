@@ -34,6 +34,11 @@ jobs:
           cp -R /Volumes/Mifrat/Mifrat.app /Applications/
           hdiutil detach /Volumes/Mifrat
           file /Applications/Mifrat.app/Contents/MacOS/Mifrat
+          # Apple Silicon refuses to open an app with no valid signature ("is damaged").
+          codesign --verify --deep --strict --verbose=2 /Applications/Mifrat.app
+          # Mark it as downloaded by Safari, as on a real download, and launch it that way.
+          xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" /Applications/Mifrat.app
+          spctl --assess --type execute -vv /Applications/Mifrat.app || true
           # Register the app with Launch Services so mifrat:// links find it.
           /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Mifrat.app
 

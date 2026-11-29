@@ -54,7 +54,8 @@ the newest one.
 
 - **Mac:** an Apple Developer ID certificate and notarization. Add the secrets
   `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and
-  `APPLE_TEAM_ID`, remove `"identity": null` and `CSC_IDENTITY_AUTO_DISCOVERY`,
+  `APPLE_TEAM_ID`, replace `"identity": "-"` (ad-hoc signing) with the certificate, remove
+  `"hardenedRuntime": false` and `CSC_IDENTITY_AUTO_DISCOVERY`,
   and set `"notarize": true`. With signing, Mac auto-update can install like
   Windows does.
 - **Windows:** a code-signing certificate (`WIN_CSC_LINK` and

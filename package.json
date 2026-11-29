@@ -1,7 +1,7 @@
 {
   "name": "mifrat-desktop",
   "productName": "Mifrat",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Mifrat for Windows and Mac",
   "homepage": "https://www.mifrat.com",
   "author": "Julius Agency",
@@ -24,9 +24,23 @@
     "appId": "com.mifrat.desktop",
     "productName": "Mifrat",
     "copyright": "Julius Agency",
-    "files": ["main.js", "offline.html", "build/icon.png"],
-    "directories": { "output": "dist", "buildResources": "build" },
-    "protocols": [{ "name": "Mifrat", "schemes": ["mifrat"] }],
+    "files": [
+      "main.js",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "protocols": [
+      {
+        "name": "Mifrat",
+        "schemes": [
+          "mifrat"
+        ]
+      }
+    ],
     "publish": [
       {
         "provider": "github",
@@ -36,7 +50,14 @@
       }
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "Mifrat-Setup.${ext}"
     },
     "nsis": {
@@ -45,11 +66,17 @@
       "shortcutName": "Mifrat"
     },
     "mac": {
-      "target": ["dmg", "zip"],
+      "target": [
+        "dmg",
+        "zip"
+      ],
       "category": "public.app-category.productivity",
       "artifactName": "Mifrat-mac-${arch}.${ext}",
-      "identity": null
+      "identity": "-",
+      "hardenedRuntime": false
     },
-    "dmg": { "artifactName": "Mifrat-mac-${arch}.${ext}" }
+    "dmg": {
+      "artifactName": "Mifrat-mac-${arch}.${ext}"
+    }
   }
 }
