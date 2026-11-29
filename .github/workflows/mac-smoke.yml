@@ -39,6 +39,9 @@ jobs:
           # Mark it as downloaded by Safari, as on a real download, and launch it that way.
           xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" /Applications/Mifrat.app
           spctl --assess --type execute -vv /Applications/Mifrat.app || true
+          # A person approves the first launch (Open Anyway), which clears the mark; a
+          # headless runner cannot click that dialog, so clear it here.
+          xattr -d com.apple.quarantine /Applications/Mifrat.app
           # Register the app with Launch Services so mifrat:// links find it.
           /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Mifrat.app
 
