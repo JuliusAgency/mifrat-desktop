@@ -15,16 +15,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The Intel build runs under Rosetta on the Apple Silicon runner.
-        arch: [arm64, x64]
-    runs-on: macos-latest
+        include:
+          - arch: arm64
+            runner: macos-latest
+          # A real Intel Mac: under Rosetta the Intel build's window renders black.
+          - arch: x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - name: Install Rosetta for the Intel build
-        if: matrix.arch == 'x64'
-        run: softwareupdate --install-rosetta --agree-to-license || true
-
       - name: Download and install the latest dmg
         run: |
           gh release download --repo "$GITHUB_REPOSITORY" --pattern "Mifrat-mac-${{ matrix.arch }}.dmg"
