@@ -56,9 +56,10 @@ jobs:
             curl -s http://127.0.0.1:9222/json | grep -q 'mifrat.com/AppLogin' && break
             sleep 2
           done
+          # Let the navigation settle: mid-load the page briefly reports an empty URL.
+          sleep 8
           curl -s http://127.0.0.1:9222/json | tee pages-after-link.json
           grep -q 'mifrat.com/AppLogin' pages-after-link.json || { cat app.log; exit 1; }
-          sleep 4
           screencapture -x "mifrat-${{ matrix.arch }}-after-link.png"
 
       - uses: actions/upload-artifact@v4
