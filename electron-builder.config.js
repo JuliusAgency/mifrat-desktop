@@ -24,9 +24,21 @@ module.exports = {
   copyright: "Julius Agency",
   files: [
     "main.js",
+    "preload.js",
+    "localRun.js",
     "offline.html",
     "build/icon.png"
   ],
+  // Only the languages Mifrat speaks: a smaller download and install.
+  electronLanguages: ["en", "en-US", "en-GB", "he", "ru", "ar", "hi"],
+  // Close the doors an app that only shows a web page never needs: running
+  // the binary as plain Node, NODE_OPTIONS, and the Node debugger flags.
+  electronFuses: {
+    runAsNode: false,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableNodeCliInspectArguments: false,
+    onlyLoadAppFromAsar: true,
+  },
   directories: {
     output: "dist",
     buildResources: "build"

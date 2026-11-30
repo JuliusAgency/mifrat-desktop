@@ -1,6 +1,7 @@
 # Smoke-test the published Mac app on GitHub's macOS machines: install the
-# release dmg, launch it, check it loads mifrat.com, that mifrat:// links reach
-# the app, and save a screenshot. Runs after each release, or by hand.
+# release dmg, launch it, check it loads mifrat.com, that the page gets the
+# desktop bridge, that mifrat:// links reach the app, and save screenshots.
+# Runs after each release, or by hand.
 name: mac-smoke
 
 on:
@@ -27,6 +28,10 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Download and install the latest dmg
         run: |
           gh release download --repo "$GITHUB_REPOSITORY" --pattern "Mifrat-mac-${{ matrix.arch }}.dmg"
@@ -63,6 +68,9 @@ jobs:
           grep -q '"url": "https://mifrat.com' pages.json || { cat app.log; exit 1; }
           sleep 8
           screencapture -x "mifrat-${{ matrix.arch }}.png"
+
+      - name: Check the page gets the desktop bridge
+        run: node scripts/smoke-bridge.mjs 9222
 
       - name: Check a mifrat:// link reaches the app
         run: |

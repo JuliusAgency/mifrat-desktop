@@ -52,6 +52,10 @@
       window.addEventListener("online", function () {
         location.href = safe;
       });
+      // Some networks come back without an "online" event.
+      setInterval(function () {
+        if (navigator.onLine) location.href = safe;
+      }, 20000);
     </script>
   </body>
 </html>

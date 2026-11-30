@@ -17,6 +17,35 @@ The builds are not code-signed yet, so the first launch shows a warning:
 - **Windows:** on "Windows protected your PC", click **More info → Run anyway**.
 - **Mac:** if macOS refuses to open it, go to **System Settings → Privacy & Security → Open Anyway**.
 
+## Where the code lives
+
+The source is `desktop/` in the private Mifrat repository, next to the web app
+it wraps, so one pull request can change both. The public repository
+JuliusAgency/mifrat-desktop is a copy that holds the installers: its GitHub
+Actions build them for free and its Releases host the download links and the
+update feed. `scripts/publish.mjs` makes that copy (see Release).
+
+## What it adds to the web app
+
+- **Notifications:** new bell items show as system notifications while the
+  window is in the background (a burst becomes one), and clicking one opens
+  its page. The Dock / taskbar icon shows the unread count (a dot on Windows).
+- **Run on this computer:** on a task, opens Claude Code in a terminal, in the
+  project's code folder on this computer (picked once per project), with the
+  task and everything linked to it. It uses the person's own Claude login and
+  git access, and the app asks before each run. Needs Claude Code installed.
+- **Offline and fast start:** the web app keeps the signed-in account's last
+  loaded data on the computer (IndexedDB, desktop app only, deleted on sign
+  out), so the app opens with it at once and still shows it offline. With no
+  connection and nothing saved, a local page retries by itself.
+- **Faster:** compiled JavaScript is kept between launches, the connection to
+  mifrat.com opens while the window is built, the updater loads after the
+  window shows, and only the languages Mifrat speaks are bundled.
+
+The page reaches the computer only through `preload.js`
+(`window.mifratDesktop`), only on mifrat.com, and `main.js` checks the sender
+again on every call.
+
 ## How it works
 
 `main.js` loads `https://mifrat.com` in a sandboxed window and tags the user
@@ -41,6 +70,7 @@ itself, so it tells you about a new version and opens the download.
 ## Develop
 
 ```sh
+cd desktop
 npm install
 npm start          # run against mifrat.com
 npm run dist:win   # local Windows installer in dist/ (settings: electron-builder.config.js)
@@ -48,12 +78,18 @@ npm run dist:win   # local Windows installer in dist/ (settings: electron-builde
 
 ## Release
 
-1. Bump `version` in `package.json` and commit.
-2. Tag and push: `git tag v1.0.1 && git push origin main v1.0.1`.
+1. Bump `version` in `desktop/package.json` (and `package-lock.json`), commit
+   and merge to main in the Mifrat repository.
+2. From the Mifrat repository root, with a checkout of
+   JuliusAgency/mifrat-desktop next to it:
+   `node desktop/scripts/publish.mjs ../mifrat-desktop-shell`
+   (add `--dry-run` to see the changes first).
 
-The `release` workflow builds Windows (x64) and Mac (Intel + Apple Silicon) on
-GitHub's runners and publishes the release. The download links always point at
-the newest one.
+That copies `desktop/`, tags `v<version>` and pushes; the copy's `release`
+workflow builds Windows (x64) and Mac (Intel + Apple Silicon) and publishes the
+release, then `mac-smoke` tests it on real Macs. The download links always
+point at the newest one. A pushed tag is never moved: if a build fails, fix it
+and publish the next version.
 
 ## Apple signing (removes the macOS warning)
 
