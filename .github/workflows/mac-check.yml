@@ -42,25 +42,6 @@ jobs:
           codesign --verify --verbose=2 "$helper"
           sw_vers
           echo "DARWIN_RELEASE=$(uname -r)" >> "$GITHUB_ENV"
-      - name: Allow System Audio Recording (what a person clicks once)
-        run: |
-          # GitHub's Mac runners let the user TCC database be written: record the
-          # same "Allow" the first-run prompt stores (kTCCServiceAudioCapture),
-          # for Mifrat and, for the helper-only diagnosis, for bash.
-          db="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
-          for client in "com.mifrat.desktop|0" "/bin/bash|1"; do
-            sqlite3 "$db" "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, flags) values ('kTCCServiceAudioCapture', '${client%%|*}', ${client##*|}, 2, 3, 1, 0);" || echo "could not write TCC.db"
-          done
-          sqlite3 "$db" "select service, client, auth_value from access where service = 'kTCCServiceAudioCapture';" || true
-
-      - name: Diagnose the system-audio helper on its own
-        run: |
-          system_profiler SPAudioDataType | head -40
-          helper="$APP/Contents/Resources/app.asar.unpacked/node_modules/audiotee/bin/audiotee"
-          ( sleep 1; afplay /System/Library/Sounds/Glass.aiff; afplay /System/Library/Sounds/Ping.aiff ) &
-          ( "$helper" --sample-rate 16000 --chunk-duration 0.1 > tap.raw 2> tap.err & pid=$!; sleep 6; kill $pid ) || true
-          echo "bytes: $(wc -c < tap.raw)"; tail -c 600 tap.err; echo
-
       - name: Launch and check the bridge and system audio
         run: |
           # Launched like a person launches it, so macOS treats Mifrat (not this
