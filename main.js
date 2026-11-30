@@ -5,6 +5,10 @@
 //   - system notifications that open the right page when clicked;
 //   - "Run on this computer": Claude Code in a terminal, in the project's
 //     folder, on a Mifrat task (localRun.js);
+//   - meeting recording: the microphone plus the computer's own sound (the
+//     other side of a Zoom / Meet / Teams / WhatsApp call), with no bot joining
+//     the call; the web app transcribes it and drafts the brief, tasks and spec
+//     changes (src/features/meetings);
 //   - the mifrat:// links for Google sign-in and passkeys;
 //   - an offline page, and updates.
 // The page reaches these through preload.js (window.mifratDesktop), and only
@@ -27,14 +31,17 @@ const {
   app,
   BrowserWindow,
   Menu,
+  desktopCapturer,
   Notification,
   dialog,
   ipcMain,
   nativeImage,
+  powerSaveBlocker,
   shell,
   session,
 } = require("electron");
 const path = require("node:path");
+const systemAudio = require("./systemAudio");
 
 const ORIGIN = "https://mifrat.com";
 // Signed out, the web app sends this to its sign-in page.
@@ -53,6 +60,11 @@ const RELEASES = "https://github.com/JuliusAgency/mifrat-desktop/releases";
 let win = null;
 /** A mifrat:// link that arrived before the window existed. */
 let pendingLink = null;
+/** A meeting is being recorded (the page says so through the bridge). */
+let recording = false;
+let awakeId = -1;
+/** Until when the next screen-capture request may take the computer's sound. */
+let systemAudioArmedUntil = 0;
 
 const parse = (url) => {
   try {
@@ -181,6 +193,21 @@ function createWindow() {
   });
   win.once("ready-to-show", () => win.show());
   win.on("focus", () => win?.flashFrame(false));
+  // Closing the window mid-meeting would lose the part not yet transcribed.
+  win.on("close", (event) => {
+    if (!recording) return;
+    const choice = dialog.showMessageBoxSync(win, {
+      type: "warning",
+      buttons: ["Keep recording", "Close anyway"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "A meeting is being recorded",
+      detail:
+        "Stop the recording in Mifrat first, so the end of the meeting is transcribed.",
+    });
+    if (choice === 0) event.preventDefault();
+    else setRecording(false);
+  });
   win.on("closed", () => {
     win = null;
   });
@@ -261,6 +288,54 @@ function dot() {
   return overlayDot;
 }
 
+function setRecording(on) {
+  recording = !!on;
+  if (!recording) systemAudio.stopTap();
+  if (recording && awakeId < 0)
+    awakeId = powerSaveBlocker.start("prevent-app-suspension");
+  if (!recording && awakeId >= 0) {
+    powerSaveBlocker.stop(awakeId);
+    awakeId = -1;
+  }
+}
+
+/** Tells the page to run a command (e.g. the menu's "Record a meeting"). */
+function sendCommand(command) {
+  if (!win || !isMifrat(win.webContents.getURL())) return;
+  showWindow();
+  win.webContents
+    .executeJavaScript(
+      `window.dispatchEvent(new CustomEvent("mifrat-desktop-command", { detail: ${JSON.stringify(command)} }))`,
+    )
+    .catch(() => {});
+}
+
+// The computer's own sound for meeting recordings.
+// - macOS 14.2+: Apple's Core Audio tap (systemAudio.js), streamed to the page
+//   as PCM; only the "System Audio Recording" permission, no Screen Recording.
+// - Windows, and older Macs: Chromium's screen-capture request. This answers
+//   one only right after the page asked for system audio through the bridge,
+//   from mifrat.com, and gives it the sound plus a screen track the page
+//   stops at once (nothing of the screen is recorded). Windows supports it
+//   natively; an older Mac needs Screen Recording permission and the Chromium
+//   features enabled at the bottom.
+function setupSystemAudio() {
+  session.defaultSession.setDisplayMediaRequestHandler(
+    async (request, callback) => {
+      const armed = Date.now() < systemAudioArmedUntil;
+      systemAudioArmedUntil = 0;
+      if (!armed || !isMifrat(request.frame?.url || "")) return callback({});
+      try {
+        const [screen] = await desktopCapturer.getSources({ types: ["screen"] });
+        if (!screen) return callback({});
+        callback({ video: screen, audio: "loopback" });
+      } catch {
+        callback({});
+      }
+    },
+  );
+}
+
 function setupBridge() {
   ipcMain.on("mifrat:version", (event) => {
     event.returnValue = app.getVersion();
@@ -292,6 +367,39 @@ function setupBridge() {
     if (win && !win.isFocused()) win.flashFrame(true);
   });
 
+  ipcMain.handle("mifrat:system-audio", (event) => {
+    if (!trusted(event)) return { ok: false };
+    if (systemAudio.tapSupported()) {
+      const contents = win.webContents;
+      systemAudio.startTap(
+        (chunk) => {
+          if (!contents.isDestroyed())
+            contents.send("mifrat:system-audio-pcm", chunk);
+        },
+        (reason) => {
+          if (!contents.isDestroyed())
+            contents.send("mifrat:system-audio-end", reason);
+        },
+      );
+      return {
+        ok: true,
+        platform: process.platform,
+        mode: "pcm",
+        sampleRate: systemAudio.SAMPLE_RATE,
+      };
+    }
+    systemAudioArmedUntil = Date.now() + 10_000;
+    return { ok: true, platform: process.platform, mode: "display" };
+  });
+
+  ipcMain.on("mifrat:system-audio-stop", (event) => {
+    if (trusted(event)) systemAudio.stopTap();
+  });
+
+  ipcMain.on("mifrat:recording", (event, on) => {
+    if (trusted(event)) setRecording(on);
+  });
+
   ipcMain.handle("mifrat:run-local", async (event, req) => {
     if (!trusted(event)) return { ok: false, reason: "refused" };
     return require("./localRun").runLocal(win, req || {});
@@ -312,6 +420,9 @@ function setupPermissions() {
     "clipboard-read",
     "media",
     "fullscreen",
+    // Meeting recording's system audio; setupSystemAudio() still answers
+    // only a request the page armed through the bridge a moment before.
+    "display-capture",
   ]);
   session.defaultSession.setPermissionRequestHandler(
     (contents, permission, callback) =>
@@ -373,6 +484,16 @@ function setupMenu() {
       ],
     },
     {
+      label: "Meeting",
+      submenu: [
+        {
+          label: "Record a meeting",
+          accelerator: "CmdOrCtrl+Shift+M",
+          click: () => sendCommand("meeting"),
+        },
+      ],
+    },
+    {
       label: "Navigate",
       submenu: [
         {
@@ -403,11 +524,19 @@ function setupMenu() {
 app.userAgentFallback = `${app.userAgentFallback} MifratDesktop/${app.getVersion()}`;
 // Windows shows this name on notifications.
 app.setAppUserModelId("com.mifrat.desktop");
+// macOS: let screen capture carry the computer's sound (meeting recording).
+// Without these Chromium features a Mac records the microphone only.
+if (process.platform === "darwin")
+  app.commandLine.appendSwitch(
+    "enable-features",
+    "MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride,MacCatapLoopbackAudioForScreenShare",
+  );
 
 app.whenReady().then(() => {
   // Open the connection to mifrat.com while the window is being built.
   session.defaultSession.preconnect({ url: ORIGIN, numSockets: 2 });
   setupPermissions();
+  setupSystemAudio();
   setupBridge();
   // Windows: a cold start from a mifrat:// link has it in argv.
   const coldLink = process.argv.find((arg) => arg.startsWith(`${PROTOCOL}://`));
@@ -418,6 +547,13 @@ app.whenReady().then(() => {
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
+
+app.on("before-quit", (event) => {
+  if (!recording || !win) return;
+  // Cmd+Q mid-meeting: the window's close guard asks first.
+  event.preventDefault();
+  win.close();
 });
 
 app.on("window-all-closed", () => {

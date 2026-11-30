@@ -1,0 +1,58 @@
+# Check a change on real Macs before it is released: push it to a branch
+# named test/... (or run this by hand on a branch). Builds the app for that
+# Mac without publishing anything, launches it, and runs the bridge and
+# system-audio checks (scripts/smoke-bridge.mjs).
+name: mac-check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["test/**"]
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+          - arch: x64
+            runner: macos-15-intel
+            flags: --disable-gpu
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build (ad-hoc signed, not published)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --config electron-builder.config.js --mac --${{ matrix.arch }} --dir --publish never
+      - name: Check the signature and the system-audio helper
+        run: |
+          app="$(ls -d dist/mac*/Mifrat.app | head -1)"
+          echo "APP=$app" >> "$GITHUB_ENV"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          helper="$app/Contents/Resources/app.asar.unpacked/node_modules/audiotee/bin/audiotee"
+          file "$helper"
+          codesign --verify --verbose=2 "$helper"
+          sw_vers
+          echo "DARWIN_RELEASE=$(uname -r)" >> "$GITHUB_ENV"
+      - name: Launch and check the bridge and system audio
+        run: |
+          "$APP/Contents/MacOS/Mifrat" --remote-debugging-port=9222 ${{ matrix.flags }} > app.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -s http://127.0.0.1:9222/json | grep -q '"url": "https://mifrat.com' && break
+            sleep 2
+          done
+          sleep 6
+          node scripts/smoke-bridge.mjs 9222 || { cat app.log; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-check-${{ matrix.arch }}
+          path: app.log
