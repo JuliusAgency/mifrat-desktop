@@ -30,6 +30,18 @@ update feed. `scripts/publish.mjs` makes that copy (see Release).
 - **Notifications:** new bell items show as system notifications while the
   window is in the background (a burst becomes one), and clicking one opens
   its page. The Dock / taskbar icon shows the unread count (a dot on Windows).
+- **Meeting recording and transcription (1.2.0):** the microphone button in the
+  side bar (or Meeting › Record a meeting, Ctrl/Cmd+Shift+M) records your
+  microphone plus the computer's sound, i.e. the other side of a Zoom / Meet /
+  Teams / WhatsApp call, with no bot joining the call. It is transcribed in
+  5-minute pieces while the meeting goes on; at the end Julius drafts the
+  brief (summary, decisions, open questions), the tasks and the spec changes.
+  You pick the tasks to create, save the meeting to the project, hand the spec
+  changes to Julius's chat (edits are still proposed for approval), or start a
+  new project from it. The computer stays awake while recording and asks
+  before quitting. Windows captures the computer's sound natively; a Mac needs
+  Screen Recording permission (System Settings › Privacy & Security), and
+  without it records the microphone only. Nothing of the screen is recorded.
 - **Run on this computer:** on a task, opens Claude Code in a terminal, in the
   project's code folder on this computer (picked once per project), with the
   task and everything linked to it. It uses the person's own Claude login and
@@ -93,6 +105,8 @@ and publish the next version.
 
 ## Apple signing (removes the macOS warning)
 
+Step-by-step for a person or an agent, with checks: `APPLE-NOTARIZATION.md`.
+
 The release workflow signs the Mac app with a Developer ID and has Apple
 notarize it as soon as these repository secrets exist; until then the Mac app
 is ad-hoc signed and needs **Open Anyway** once. A signed Mac app also installs
@@ -107,14 +121,15 @@ its own updates, like Windows.
 3. At https://account.apple.com › Sign-In and Security › App-Specific
    Passwords, create one for "Mifrat notarization".
 4. Find the Team ID at https://developer.apple.com/account › Membership.
-5. Add the secrets (run in this folder; each command asks for the value):
+5. Add the secrets to the build repository JuliusAgency/mifrat-desktop
+   (each command asks for the value):
 
    ```sh
-   base64 -i DeveloperID.p12 | gh secret set MAC_CERTIFICATE_P12_BASE64
-   gh secret set MAC_CERTIFICATE_PASSWORD
-   gh secret set APPLE_ID
-   gh secret set APPLE_APP_SPECIFIC_PASSWORD
-   gh secret set APPLE_TEAM_ID
+   base64 -i DeveloperID.p12 | gh secret set MAC_CERTIFICATE_P12_BASE64 --repo JuliusAgency/mifrat-desktop
+   gh secret set MAC_CERTIFICATE_PASSWORD --repo JuliusAgency/mifrat-desktop
+   gh secret set APPLE_ID --repo JuliusAgency/mifrat-desktop
+   gh secret set APPLE_APP_SPECIFIC_PASSWORD --repo JuliusAgency/mifrat-desktop
+   gh secret set APPLE_TEAM_ID --repo JuliusAgency/mifrat-desktop
    ```
 
 6. Release a new version (bump `version`, tag, push). The `mac-smoke`

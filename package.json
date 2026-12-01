@@ -1,7 +1,7 @@
 {
   "name": "mifrat-desktop",
   "productName": "Mifrat",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Mifrat for Windows and Mac",
   "homepage": "https://www.mifrat.com",
   "author": "Julius Agency",
@@ -14,6 +14,7 @@
     "dist:mac": "electron-builder --config electron-builder.config.js --mac --x64 --arm64 --publish never"
   },
   "dependencies": {
+    "audiotee": "0.0.7",
     "electron-updater": "^6.8.11"
   },
   "devDependencies": {

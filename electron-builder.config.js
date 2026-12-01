@@ -26,9 +26,12 @@ module.exports = {
     "main.js",
     "preload.js",
     "localRun.js",
+    "systemAudio.js",
     "offline.html",
     "build/icon.png"
   ],
+  // The Mac system-audio helper must run as a real file, outside app.asar.
+  asarUnpack: ["node_modules/audiotee/bin/**"],
   // Only the languages Mifrat speaks: a smaller download and install.
   electronLanguages: ["en", "en-US", "en-GB", "he", "ru", "ar", "hi"],
   // Close the doors an app that only shows a web page never needs: running
@@ -80,7 +83,10 @@ module.exports = {
     // macOS asks before a page uses the camera or microphone.
     extendInfo: {
       NSCameraUsageDescription: "Mifrat uses the camera for video in calls and recordings.",
-      NSMicrophoneUsageDescription: "Mifrat uses the microphone for voice notes, calls and recordings.",
+      NSMicrophoneUsageDescription: "Mifrat uses the microphone for voice notes, calls and meeting recordings.",
+      // Meeting recording captures the computer's sound (the other side of a call).
+      NSAudioCaptureUsageDescription: "Mifrat records the computer's sound to transcribe your meetings.",
+      NSScreenCaptureUsageDescription: "Mifrat records the computer's sound to transcribe your meetings. Nothing on your screen is recorded.",
     },
     target: [
       "dmg",

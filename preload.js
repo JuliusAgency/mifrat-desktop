@@ -37,6 +37,27 @@ if (TRUSTED.has(location.origin)) {
         title: String(title || ""),
         prompt: String(prompt || ""),
       }),
+    /**
+     * Meeting recording: the computer's sound. Resolves { ok, platform, mode }:
+     * mode "pcm" (macOS 14.2+) streams 16-bit mono PCM at `sampleRate` to
+     * onSystemAudio() until stopSystemAudio(); mode "display" lets the next
+     * getDisplayMedia() call (within 10 s) carry the sound instead.
+     */
+    prepareSystemAudio: () => ipcRenderer.invoke("mifrat:system-audio"),
+    /** PCM chunks (Uint8Array) of the Mac's sound; returns an unsubscribe. */
+    onSystemAudio: (listener, onEnd) => {
+      const data = (_event, chunk) => listener(chunk);
+      const end = (_event, reason) => onEnd?.(String(reason || ""));
+      ipcRenderer.on("mifrat:system-audio-pcm", data);
+      ipcRenderer.on("mifrat:system-audio-end", end);
+      return () => {
+        ipcRenderer.removeListener("mifrat:system-audio-pcm", data);
+        ipcRenderer.removeListener("mifrat:system-audio-end", end);
+      };
+    },
+    stopSystemAudio: () => ipcRenderer.send("mifrat:system-audio-stop"),
+    /** While true, the computer does not sleep and closing the app asks first. */
+    setRecording: (on) => ipcRenderer.send("mifrat:recording", !!on),
     /** The folder remembered for a project, or "" when none is set yet. */
     localFolder: (projectId) =>
       ipcRenderer.invoke("mifrat:local-folder", String(projectId || "")),
