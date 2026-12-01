@@ -1,0 +1,665 @@
+// Mifrat at hand without opening the window (like Wispr Flow / Granola):
+//   - the floating button: a small Mifrat circle on the edge of the screen,
+//     above every app. Hover it for Transcribe / Ask Julius / Open Mifrat.
+//     While a meeting is transcribed it shows the clock and the latest words;
+//     when a call starts it offers to transcribe it.
+//   - the tray icon (menu bar on a Mac, by the clock on Windows): hovering
+//     it opens the same quick panel; right-click for the menu.
+//   - the quick chat: a small Julius window with a project picker
+//     (mifrat.com/QuickChat).
+// The windows are local pages (bubble.html) with their own tiny bridge
+// (bubblePreload.js); they only send button presses to main.js.
+
+const {
+  BrowserWindow,
+  Menu,
+  Notification,
+  Tray,
+  app,
+  ipcMain,
+  nativeImage,
+  screen,
+} = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const BUBBLE_W = 460;
+const BUBBLE_H = 220;
+const PANEL_W = 300;
+const PANEL_H = 214;
+const EDGE = 8;
+
+const STRINGS = {
+  en: {
+    transcribe: "Transcribe",
+    stop: "Stop",
+    askJulius: "Ask Julius",
+    openMifrat: "Open Mifrat",
+    listening: "Listening…",
+    paused: "Paused",
+    usingMic: "{app} is using the microphone",
+    browserUsingMic: "Your browser is using the microphone",
+    transcribeCall: "Transcribe this call?",
+    notNow: "Not now",
+    start: "Transcribe",
+    callEnded: "The call ended",
+    stopTranscribing: "Stop transcribing and sum it up?",
+    keepGoing: "Keep going",
+    hideBubble: "Hide the floating button",
+    showBubble: "Show the floating button",
+    detectCalls: "Offer to transcribe calls",
+    quit: "Quit Mifrat",
+    stillRunning: "Mifrat is still running",
+    stillRunningBody:
+      "Open it from the floating button or the Mifrat icon by the clock.",
+    tooltip: "Mifrat: hover for Transcribe and Ask Julius",
+  },
+  he: {
+    transcribe: "תמלול",
+    stop: "סיום",
+    askJulius: "לשאול את Julius",
+    openMifrat: "לפתוח את Mifrat",
+    listening: "מקשיב…",
+    paused: "מושהה",
+    usingMic: "{app} משתמש במיקרופון",
+    browserUsingMic: "הדפדפן משתמש במיקרופון",
+    transcribeCall: "לתמלל את השיחה?",
+    notNow: "לא עכשיו",
+    start: "לתמלל",
+    callEnded: "השיחה הסתיימה",
+    stopTranscribing: "לסיים את התמלול ולסכם?",
+    keepGoing: "להמשיך",
+    hideBubble: "להסתיר את הכפתור הצף",
+    showBubble: "להציג את הכפתור הצף",
+    detectCalls: "להציע לתמלל שיחות",
+    quit: "יציאה מ-Mifrat",
+    stillRunning: "Mifrat עדיין פועלת",
+    stillRunningBody: "אפשר לפתוח אותה מהכפתור הצף או מסמל Mifrat ליד השעון.",
+    tooltip: "Mifrat: העבירו את העכבר לתמלול ולשאלה ל-Julius",
+  },
+  ru: {
+    transcribe: "Расшифровать",
+    stop: "Стоп",
+    askJulius: "Спросить Julius",
+    openMifrat: "Открыть Mifrat",
+    listening: "Слушаю…",
+    paused: "Пауза",
+    usingMic: "{app} использует микрофон",
+    browserUsingMic: "Браузер использует микрофон",
+    transcribeCall: "Расшифровать звонок?",
+    notNow: "Не сейчас",
+    start: "Расшифровать",
+    callEnded: "Звонок закончился",
+    stopTranscribing: "Остановить расшифровку и подвести итоги?",
+    keepGoing: "Продолжить",
+    hideBubble: "Скрыть плавающую кнопку",
+    showBubble: "Показать плавающую кнопку",
+    detectCalls: "Предлагать расшифровку звонков",
+    quit: "Выйти из Mifrat",
+    stillRunning: "Mifrat продолжает работать",
+    stillRunningBody: "Откройте его с плавающей кнопки или значка Mifrat у часов.",
+    tooltip: "Mifrat: наведите для расшифровки и Julius",
+  },
+  ar: {
+    transcribe: "تفريغ",
+    stop: "إيقاف",
+    askJulius: "اسأل Julius",
+    openMifrat: "فتح Mifrat",
+    listening: "أستمع…",
+    paused: "متوقف مؤقتًا",
+    usingMic: "{app} يستخدم الميكروفون",
+    browserUsingMic: "المتصفح يستخدم الميكروفون",
+    transcribeCall: "تفريغ هذه المكالمة؟",
+    notNow: "ليس الآن",
+    start: "تفريغ",
+    callEnded: "انتهت المكالمة",
+    stopTranscribing: "إيقاف التفريغ وتلخيصه؟",
+    keepGoing: "متابعة",
+    hideBubble: "إخفاء الزر العائم",
+    showBubble: "إظهار الزر العائم",
+    detectCalls: "اقتراح تفريغ المكالمات",
+    quit: "إنهاء Mifrat",
+    stillRunning: "Mifrat ما زال يعمل",
+    stillRunningBody: "افتحه من الزر العائم أو من أيقونة Mifrat بجانب الساعة.",
+    tooltip: "Mifrat: مرّر المؤشر للتفريغ وسؤال Julius",
+  },
+  hi: {
+    transcribe: "ट्रांसक्राइब",
+    stop: "बंद करें",
+    askJulius: "Julius से पूछें",
+    openMifrat: "Mifrat खोलें",
+    listening: "सुन रहा है…",
+    paused: "रुका हुआ",
+    usingMic: "{app} माइक्रोफ़ोन इस्तेमाल कर रहा है",
+    browserUsingMic: "ब्राउज़र माइक्रोफ़ोन इस्तेमाल कर रहा है",
+    transcribeCall: "यह कॉल ट्रांसक्राइब करें?",
+    notNow: "अभी नहीं",
+    start: "ट्रांसक्राइब करें",
+    callEnded: "कॉल ख़त्म हो गई",
+    stopTranscribing: "ट्रांसक्रिप्शन रोककर सार बनाएँ?",
+    keepGoing: "जारी रखें",
+    hideBubble: "फ़्लोटिंग बटन छिपाएँ",
+    showBubble: "फ़्लोटिंग बटन दिखाएँ",
+    detectCalls: "कॉल ट्रांसक्राइब करने का सुझाव दें",
+    quit: "Mifrat बंद करें",
+    stillRunning: "Mifrat अभी भी चल रहा है",
+    stillRunningBody: "इसे फ़्लोटिंग बटन या घड़ी के पास Mifrat आइकन से खोलें।",
+    tooltip: "Mifrat: ट्रांसक्राइब और Julius के लिए माउस ले जाएँ",
+  },
+};
+
+/**
+ * @param {{
+ *   origin: string,
+ *   preload: string,
+ *   isMifrat: (url: string) => boolean,
+ *   guardContents: (contents: Electron.WebContents) => void,
+ *   showMain: () => void,
+ *   command: (command: string, options?: { show?: boolean }) => void,
+ *   openPath: (path: string) => void,
+ * }} deps
+ */
+function createOverlay(deps) {
+  const settingsFile = path.join(app.getPath("userData"), "overlay.json");
+  let settings = {
+    bubble: true,
+    detectCalls: true,
+    side: "right",
+    y: -1,
+    closeHintShown: false,
+  };
+  try {
+    settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile, "utf8")) };
+  } catch {
+    /* first run */
+  }
+  const save = () => {
+    try {
+      fs.writeFileSync(settingsFile, JSON.stringify(settings));
+    } catch {
+      /* settings are a convenience */
+    }
+  };
+
+  const lang = () => {
+    const code = (state.lang || app.getLocale() || "en").slice(0, 2).toLowerCase();
+    return STRINGS[code] ? code : "en";
+  };
+  const s = () => STRINGS[lang()];
+
+  /** What the windows show. */
+  const state = {
+    lang: "",
+    meeting: { phase: "idle", seconds: 0, line: "", hasSystemAudio: false },
+    /** @type {null | { kind: string, title: string, detail: string, path?: string }} */
+    suggestion: null,
+  };
+  let suggestionTimer = null;
+
+  /** @type {BrowserWindow | null} */
+  let bubble = null;
+  /** @type {BrowserWindow | null} */
+  let panel = null;
+  /** @type {BrowserWindow | null} */
+  let chat = null;
+  /** @type {Tray | null} */
+  let tray = null;
+  let panelWatch = null;
+  let drag = null;
+
+  const icon = path.join(__dirname, "build", "icon.png");
+
+  function payload(mode) {
+    return {
+      mode,
+      side: settings.side,
+      dir: ["he", "ar"].includes(lang()) ? "rtl" : "ltr",
+      strings: s(),
+      meeting: state.meeting,
+      suggestion: mode === "bubble" ? state.suggestion : null,
+    };
+  }
+
+  function push() {
+    if (bubble && !bubble.isDestroyed())
+      bubble.webContents.send("bubble:state", payload("bubble"));
+    if (panel && !panel.isDestroyed())
+      panel.webContents.send("bubble:state", payload("panel"));
+    if (tray) tray.setToolTip(s().tooltip);
+  }
+
+  function overlayWindow(options) {
+    const w = new BrowserWindow({
+      frame: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      show: false,
+      hasShadow: false,
+      alwaysOnTop: true,
+      webPreferences: {
+        preload: path.join(__dirname, "bubblePreload.js"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+      ...options,
+    });
+    // Above full-screen apps and on every Space (a call in full screen).
+    w.setAlwaysOnTop(true, "floating");
+    if (process.platform === "darwin")
+      w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    w.webContents.on("will-navigate", (event) => event.preventDefault());
+    w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    return w;
+  }
+
+  // ---- The floating button ------------------------------------------------
+
+  function bubbleBounds() {
+    const display =
+      settings.y >= 0
+        ? screen.getDisplayNearestPoint({ x: 0, y: settings.y })
+        : screen.getPrimaryDisplay();
+    const area = display.workArea;
+    const y =
+      settings.y >= 0
+        ? Math.min(Math.max(settings.y, area.y), area.y + area.height - BUBBLE_H)
+        : Math.round(area.y + area.height * 0.62 - BUBBLE_H / 2);
+    const x =
+      settings.side === "left"
+        ? area.x + EDGE
+        : area.x + area.width - BUBBLE_W - EDGE;
+    return { x, y, width: BUBBLE_W, height: BUBBLE_H };
+  }
+
+  function showBubble() {
+    if (bubble && !bubble.isDestroyed()) {
+      bubble.showInactive();
+      return;
+    }
+    bubble = overlayWindow({
+      ...bubbleBounds(),
+      transparent: true,
+      backgroundColor: "#00000000",
+      // Clicking it never takes the focus from the call.
+      focusable: false,
+      ...(process.platform === "darwin" ? { type: "panel" } : {}),
+    });
+    // Clicks go through the empty part of the window to what is below.
+    bubble.setIgnoreMouseEvents(true, { forward: true });
+    bubble.loadFile(path.join(__dirname, "bubble.html"), {
+      query: { mode: "bubble" },
+    });
+    bubble.webContents.on("did-finish-load", push);
+    bubble.once("ready-to-show", () => bubble?.showInactive());
+    bubble.on("closed", () => {
+      bubble = null;
+    });
+  }
+
+  function hideBubble() {
+    bubble?.destroy();
+    bubble = null;
+  }
+
+  function setBubbleEnabled(on) {
+    settings.bubble = !!on;
+    save();
+    if (on) showBubble();
+    else hideBubble();
+    rebuildTrayMenu();
+  }
+
+  // ---- The tray icon and its quick panel ----------------------------------
+
+  function trayImage() {
+    const image = nativeImage.createFromPath(icon);
+    const size = process.platform === "darwin" ? 18 : 16;
+    return image.isEmpty() ? image : image.resize({ width: size, height: size });
+  }
+
+  function rebuildTrayMenu() {
+    if (!tray) return;
+    const live = ["recording", "paused"].includes(state.meeting.phase);
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: s().openMifrat, click: deps.showMain },
+        {
+          label: live ? s().stop : s().transcribe,
+          click: () => deps.command(live ? "meeting-stop" : "meeting-start", { show: false }),
+        },
+        { label: s().askJulius, click: () => openChat() },
+        { type: "separator" },
+        {
+          label: s().showBubble,
+          type: "checkbox",
+          checked: settings.bubble,
+          click: (item) => setBubbleEnabled(item.checked),
+        },
+        {
+          label: s().detectCalls,
+          type: "checkbox",
+          checked: settings.detectCalls,
+          click: (item) => {
+            settings.detectCalls = item.checked;
+            save();
+          },
+        },
+        { type: "separator" },
+        { label: s().quit, click: () => app.quit() },
+      ]),
+    );
+  }
+
+  function panelBounds() {
+    const b = tray?.getBounds() || { x: 0, y: 0, width: 0, height: 0 };
+    const display = screen.getDisplayNearestPoint({ x: b.x, y: b.y });
+    const area = display.workArea;
+    const x = Math.min(
+      Math.max(Math.round(b.x + b.width / 2 - PANEL_W / 2), area.x + 4),
+      area.x + area.width - PANEL_W - 4,
+    );
+    // Below a menu bar at the top (Mac), above a taskbar at the bottom.
+    const top = b.y < area.y + area.height / 2;
+    const y = top ? area.y + 4 : area.y + area.height - PANEL_H - 4;
+    return { x, y, width: PANEL_W, height: PANEL_H };
+  }
+
+  const inside = (point, r, pad = 0) =>
+    point.x >= r.x - pad &&
+    point.x <= r.x + r.width + pad &&
+    point.y >= r.y - pad &&
+    point.y <= r.y + r.height + pad;
+
+  function openPanel() {
+    if (!panel || panel.isDestroyed()) {
+      panel = overlayWindow({
+        ...panelBounds(),
+        transparent: true,
+        backgroundColor: "#00000000",
+        ...(process.platform === "darwin" ? { type: "panel" } : {}),
+      });
+      panel.loadFile(path.join(__dirname, "bubble.html"), {
+        query: { mode: "panel" },
+      });
+      panel.webContents.on("did-finish-load", push);
+      panel.on("blur", () => closePanelSoon(300));
+      panel.on("closed", () => {
+        panel = null;
+      });
+    } else panel.setBounds(panelBounds());
+    panel.showInactive();
+    // Closes once the pointer has left both the icon and the panel a moment.
+    clearInterval(panelWatch);
+    let away = 0;
+    panelWatch = setInterval(() => {
+      if (!panel || panel.isDestroyed()) return clearInterval(panelWatch);
+      const point = screen.getCursorScreenPoint();
+      const over =
+        inside(point, panel.getBounds(), 6) ||
+        (tray && inside(point, tray.getBounds(), 6));
+      away = over ? 0 : away + 1;
+      if (away >= 3) closePanel();
+    }, 250);
+  }
+
+  function closePanel() {
+    clearInterval(panelWatch);
+    if (panel && !panel.isDestroyed()) panel.hide();
+  }
+
+  function closePanelSoon(ms) {
+    setTimeout(() => {
+      if (!panel || panel.isDestroyed()) return;
+      const point = screen.getCursorScreenPoint();
+      if (!inside(point, panel.getBounds(), 6)) closePanel();
+    }, ms);
+  }
+
+  function setupTray() {
+    tray = new Tray(trayImage());
+    tray.setToolTip(s().tooltip);
+    // Hover opens the quick panel (Windows and Mac).
+    tray.on("mouse-enter", openPanel);
+    tray.on("mouse-move", () => {
+      if (!panel || panel.isDestroyed() || !panel.isVisible()) openPanel();
+    });
+    tray.on("click", () =>
+      panel && !panel.isDestroyed() && panel.isVisible() ? closePanel() : openPanel(),
+    );
+    if (process.platform === "win32") tray.on("double-click", deps.showMain);
+    rebuildTrayMenu();
+  }
+
+  // ---- Quick chat ---------------------------------------------------------
+
+  function openChat() {
+    closePanel();
+    if (chat && !chat.isDestroyed()) {
+      chat.show();
+      chat.focus();
+      return;
+    }
+    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    const width = 440;
+    const height = Math.min(700, area.height - 40);
+    chat = new BrowserWindow({
+      width,
+      height,
+      x:
+        settings.side === "left"
+          ? area.x + BUBBLE_W / 3
+          : area.x + area.width - width - 72,
+      y: area.y + Math.round((area.height - height) / 2),
+      minWidth: 360,
+      minHeight: 420,
+      title: "Julius",
+      icon,
+      alwaysOnTop: true,
+      autoHideMenuBar: true,
+      backgroundColor: "#ffffff",
+      show: false,
+      webPreferences: {
+        preload: deps.preload,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: true,
+      },
+    });
+    deps.guardContents(chat.webContents);
+    chat.once("ready-to-show", () => chat?.show());
+    chat.on("closed", () => {
+      chat = null;
+    });
+    chat.loadURL(`${deps.origin}/QuickChat`);
+  }
+
+  // ---- Suggestions (a call started, a meeting is due, the call ended) -----
+
+  function clearSuggestion() {
+    clearTimeout(suggestionTimer);
+    state.suggestion = null;
+    push();
+  }
+
+  /**
+   * @param {{ kind: string, title: string, detail?: string, path?: string }} offer
+   */
+  function suggest(offer) {
+    clearTimeout(suggestionTimer);
+    state.suggestion = {
+      kind: offer.kind,
+      title: String(offer.title || "").slice(0, 120),
+      detail: String(offer.detail || "").slice(0, 200),
+      path: offer.path,
+    };
+    if (settings.bubble) {
+      showBubble();
+      push();
+    } else if (Notification.isSupported()) {
+      // No floating button: a system notification makes the same offer.
+      const note = new Notification({
+        title: state.suggestion.title,
+        body: state.suggestion.detail,
+      });
+      note.on("click", () => acceptSuggestion());
+      note.show();
+    }
+    suggestionTimer = setTimeout(
+      clearSuggestion,
+      offer.kind === "calendar" ? 120_000 : 45_000,
+    );
+  }
+
+  function acceptSuggestion() {
+    const offer = state.suggestion;
+    clearSuggestion();
+    if (!offer) return;
+    if (offer.kind === "call-ended") deps.command("meeting-stop", { show: true });
+    else if (offer.path) {
+      deps.showMain();
+      deps.openPath(offer.path);
+    } else deps.command("meeting-start", { show: false });
+  }
+
+  // ---- Messages from the overlay pages -------------------------------------
+
+  const fromOverlay = (event) =>
+    [bubble, panel].some(
+      (w) => w && !w.isDestroyed() && event.sender === w.webContents,
+    );
+
+  ipcMain.on("bubble:action", (event, action) => {
+    if (!fromOverlay(event)) return;
+    const live = ["recording", "paused"].includes(state.meeting.phase);
+    switch (action) {
+      case "toggle-meeting":
+        deps.command(live ? "meeting-stop" : "meeting-start", { show: false });
+        break;
+      case "open":
+        closePanel();
+        deps.showMain();
+        break;
+      case "transcript":
+        closePanel();
+        deps.showMain();
+        deps.openPath("/Meetings");
+        break;
+      case "chat":
+        openChat();
+        break;
+      case "accept":
+        acceptSuggestion();
+        break;
+      case "dismiss":
+        clearSuggestion();
+        break;
+      case "menu":
+        if (tray) tray.popUpContextMenu();
+        else
+          Menu.buildFromTemplate([
+            { label: s().hideBubble, click: () => setBubbleEnabled(false) },
+          ]).popup();
+        break;
+      case "hide":
+        setBubbleEnabled(false);
+        break;
+      default:
+    }
+  });
+
+  // Only the buttons take the pointer; the rest of the window lets it through.
+  ipcMain.on("bubble:hover", (event, over) => {
+    if (!bubble || event.sender !== bubble.webContents) return;
+    bubble.setIgnoreMouseEvents(!over, { forward: true });
+  });
+
+  // Dragging the button up or down the edge (or to the other side).
+  ipcMain.on("bubble:drag", (event, phase) => {
+    if (!bubble || event.sender !== bubble.webContents) return;
+    if (phase === "start") {
+      const point = screen.getCursorScreenPoint();
+      const bounds = bubble.getBounds();
+      drag = {
+        dx: point.x - bounds.x,
+        dy: point.y - bounds.y,
+        timer: setInterval(() => {
+          if (!bubble || bubble.isDestroyed()) return;
+          const now = screen.getCursorScreenPoint();
+          bubble.setBounds({
+            x: now.x - drag.dx,
+            y: now.y - drag.dy,
+            width: BUBBLE_W,
+            height: BUBBLE_H,
+          });
+        }, 16),
+      };
+    } else if (drag) {
+      clearInterval(drag.timer);
+      drag = null;
+      const bounds = bubble.getBounds();
+      const area = screen.getDisplayMatching(bounds).workArea;
+      const centre = bounds.x + BUBBLE_W / 2;
+      settings.side = centre < area.x + area.width / 2 ? "left" : "right";
+      settings.y = bounds.y;
+      save();
+      bubble.setBounds(bubbleBounds());
+      push();
+    }
+  });
+
+  screen.on("display-metrics-changed", () => bubble?.setBounds(bubbleBounds()));
+  screen.on("display-removed", () => bubble?.setBounds(bubbleBounds()));
+
+  return {
+    start() {
+      setupTray();
+      if (settings.bubble) showBubble();
+    },
+    /** The page's meeting state (main.js "mifrat:meeting-state"). */
+    setMeeting(meeting, language) {
+      const before = state.meeting.phase;
+      state.meeting = meeting;
+      if (language && language !== state.lang) {
+        state.lang = language;
+        rebuildTrayMenu();
+      }
+      if (before !== meeting.phase) {
+        rebuildTrayMenu();
+        // A meeting started: an offer to start one is answered.
+        if (
+          ["recording", "starting"].includes(meeting.phase) &&
+          state.suggestion?.kind !== "call-ended"
+        )
+          clearSuggestion();
+        if (meeting.phase === "idle" && state.suggestion?.kind === "call-ended")
+          clearSuggestion();
+      }
+      push();
+    },
+    suggest,
+    clearSuggestion,
+    suggestion: () => state.suggestion,
+    detectCalls: () => settings.detectCalls,
+    strings: s,
+    /** Shown once: closing the window keeps Mifrat running. */
+    closeHint() {
+      if (settings.closeHintShown || !Notification.isSupported()) return;
+      settings.closeHintShown = true;
+      save();
+      new Notification({ title: s().stillRunning, body: s().stillRunningBody }).show();
+    },
+    openChat,
+    destroy() {
+      tray?.destroy();
+      tray = null;
+    },
+  };
+}
+
+module.exports = { createOverlay };

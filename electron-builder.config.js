@@ -27,6 +27,10 @@ module.exports = {
     "preload.js",
     "localRun.js",
     "systemAudio.js",
+    "overlay.js",
+    "callWatch.js",
+    "bubble.html",
+    "bubblePreload.js",
     "offline.html",
     "build/icon.png"
   ],
@@ -80,6 +84,9 @@ module.exports = {
   },
   mac: {
     ...macSigning,
+    // Call detection: which apps use the microphone (scripts/build-micwatch.sh
+    // builds it on the macOS runner before packing).
+    extraResources: [{ from: "build/micwatch", to: "micwatch" }],
     // macOS asks before a page uses the camera or microphone.
     extendInfo: {
       NSCameraUsageDescription: "Mifrat uses the camera for video in calls and recordings.",

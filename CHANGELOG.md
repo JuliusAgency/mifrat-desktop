@@ -1,0 +1,35 @@
+# Mifrat desktop: what's new
+
+Each release's notes on GitHub come from its section here
+(`.github/workflows/release.yml`). Add a `## <version>` section before you
+publish. Write it for the people who use the app, not for developers.
+
+## 1.3.0
+
+- **Live transcript.** While a meeting is recorded, its text shows as people talk, in Hebrew and English (mixed in one sentence too), with your projects' and team's names spelled right. Find it on the new **Meetings** page, together with every meeting you saved: summary, decisions, tasks and the full transcript.
+- **Floating button.** A small Mifrat button stays at the edge of the screen, above every app. Hover it to **Transcribe** or **Ask Julius**. While transcribing it shows the clock and the latest words. Drag it up or down, or right-click to hide it.
+- **Mifrat by the clock.** Hover the Mifrat icon by the clock (the menu bar on a Mac) for the same quick panel. Right-click it for the menu. Closing the window keeps Mifrat running there.
+- **Ask Julius from anywhere.** A small Julius window with a project picker opens from the floating button, the icon by the clock, or Ctrl+Shift+J (Cmd+Shift+J on a Mac).
+- **Offers to transcribe a call.** When Zoom, Teams, Google Meet in a browser, WhatsApp or Slack starts using the microphone, Mifrat asks whether to transcribe it. When the call ends, it offers to stop and sum up.
+- **Meeting reminders.** Two minutes before a meeting on your Mifrat calendar, a notification offers to transcribe it. One click starts recording for that meeting's project.
+
+## 1.2.1
+
+- **Find what the desktop app can do.** The first time you open a new version, a short window lists what only the installed app does, and where to find each thing. You can also try them right from there: start a meeting recording or send yourself a test notification.
+- The same list is always in **Settings › Desktop app** and in the app's menu under **Help › What the desktop app can do**.
+
+## 1.2.0
+
+- **Record a meeting.** Press the microphone in the side bar, or Ctrl+Shift+M (Cmd+Shift+M on a Mac). Mifrat records you and the other side of the call (Zoom, Teams, Meet, WhatsApp or anything else that plays on the computer). No bot joins the call.
+- **From the meeting to the work.** When you stop, Julius writes a summary with the decisions, open questions and suggested tasks. Pick the tasks to create, update the project's spec with Julius, or start a new project from the meeting.
+- A small panel shows the time and level while recording. You can pause and resume. The computer stays awake, and closing the window asks first.
+- **Mac:** the first time, macOS asks to allow **System Audio Recording** for Mifrat. Nothing on your screen is recorded. Until you allow it, Mifrat records your microphone and tells you where to turn it on.
+- **Windows:** nothing to allow. The computer's sound is recorded straight away.
+- Tip: wear headphones for the cleanest transcript.
+
+## 1.1.0
+
+- **Desktop notifications.** Mifrat notifications pop up on your computer even when the window is closed or minimized, and the unread count shows on the app icon. Clicking one opens the right place.
+- **Run on this computer.** In a task's Julius chat, "Run on this computer" opens Claude Code in a terminal in the project's folder, with the task and everything linked to it.
+- **Works offline.** The app opens at once with the last data you saw and keeps showing it without a connection. It updates when you're back online.
+- Starts faster.
