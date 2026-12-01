@@ -475,11 +475,12 @@ function setupBridge() {
     );
   });
 
-  // A meeting reminder: the floating button offers to transcribe it.
+  // A meeting reminder (the floating button offers to transcribe it), or a
+  // meeting just saved (it offers to open it).
   ipcMain.on("mifrat:suggest-meeting", (event, offer) => {
     if (!trusted(event) || !overlay || recording) return;
     overlay.suggest({
-      kind: "calendar",
+      kind: offer?.kind === "meeting-saved" ? "meeting-saved" : "calendar",
       title: String(offer?.title || ""),
       detail: String(offer?.detail || ""),
       path: sitePath(offer?.path) || undefined,
@@ -503,6 +504,22 @@ function setupBridge() {
   ipcMain.handle("mifrat:local-folder", (event, projectId) => {
     if (!trusted(event)) return "";
     return require("./localRun").folderFor(String(projectId || ""));
+  });
+
+  // Julius chat context from the project's folder (localContext.js): its map
+  // and the files the person picks. The quick chat window may ask too.
+  ipcMain.handle("mifrat:local-tree", (event, projectId) => {
+    if (!fromMifratWindow(event)) return { folder: "", files: [] };
+    return require("./localContext").tree(String(projectId || ""));
+  });
+  ipcMain.handle("mifrat:local-read", (event, projectId, paths) => {
+    if (!fromMifratWindow(event)) return { files: [], skipped: [] };
+    return require("./localContext").read(String(projectId || ""), paths);
+  });
+  ipcMain.handle("mifrat:local-choose", (event, projectId, projectName) => {
+    if (!fromMifratWindow(event)) return "";
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    return require("./localContext").choose(owner, projectId, projectName);
   });
 }
 

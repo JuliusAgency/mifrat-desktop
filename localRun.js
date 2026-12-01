@@ -177,4 +177,4 @@ async function runLocal(win, req) {
   return { ok: true, folder };
 }
 
-module.exports = { runLocal, folderFor };
+module.exports = { runLocal, folderFor, pickFolder, saveFolder };

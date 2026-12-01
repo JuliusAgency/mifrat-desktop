@@ -387,7 +387,11 @@
           $("cardTitle").textContent = suggestion.title;
           $("cardDetail").textContent = suggestion.detail;
           $("cardAccept").textContent =
-            suggestion.kind === "call-ended" ? t.stop : t.start;
+            suggestion.kind === "call-ended"
+              ? t.stop
+              : suggestion.kind === "meeting-saved"
+                ? t.openMifrat
+                : t.start;
           $("cardDismiss").textContent =
             suggestion.kind === "call-ended" ? t.keepGoing : t.notNow;
         }

@@ -26,6 +26,7 @@ module.exports = {
     "main.js",
     "preload.js",
     "localRun.js",
+    "localContext.js",
     "systemAudio.js",
     "overlay.js",
     "callWatch.js",

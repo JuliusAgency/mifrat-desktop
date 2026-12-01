@@ -4,6 +4,13 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.4.0
+
+- **Every meeting is saved.** When you stop recording, the meeting is saved right away: in Meetings, and as a file in the project's **Files › Meetings** (transcript and Julius's notes). A meeting without a project waits in Meetings until you choose one.
+- **Five kinds of meetings.** Julius tells what kind of meeting it was (spec call, QA call, design call, brainstorm or team status, up to two at once) and a small card offers the next step: create the tasks, the bugs or the design fixes, update the spec, develop an idea, or follow up on blockers. You can switch the kind with one tap.
+- **Continue in chat.** Anything else: Julius's chat opens with the meeting file attached.
+- **Give Julius context.** In the chat, **+** or typing **@** opens a picker: project files and meetings, sprints, modules, epics (feature blocks), code from the project's GitHub repository (a file, a module's code, or a pasted snippet), and in this app, the project's folder on this computer (its map, or files you pick). Only what you pick is sent.
+
 ## 1.3.0
 
 - **Live transcript.** While a meeting is recorded, its text shows as people talk, in Hebrew and English (mixed in one sentence too), with your projects' and team's names spelled right. Find it on the new **Meetings** page, together with every meeting you saved: summary, decisions, tasks and the full transcript.

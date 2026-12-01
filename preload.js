@@ -80,6 +80,25 @@ if (TRUSTED.has(location.origin)) {
       }),
     /** From the quick chat window: open a Mifrat page in the main window. */
     openInMain: (path) => ipcRenderer.send("mifrat:open-in-main", String(path || "")),
+    /**
+     * Chat context from the project's folder on this computer (1.4.0):
+     * its text files (folder map), the text of picked files, and choosing the
+     * folder (a system dialog). Only that folder is ever read.
+     */
+    localFolderTree: (projectId) =>
+      ipcRenderer.invoke("mifrat:local-tree", String(projectId || "")),
+    localFolderRead: (projectId, paths) =>
+      ipcRenderer.invoke(
+        "mifrat:local-read",
+        String(projectId || ""),
+        Array.isArray(paths) ? paths.map(String).slice(0, 30) : [],
+      ),
+    chooseLocalFolder: (projectId, projectName) =>
+      ipcRenderer.invoke(
+        "mifrat:local-choose",
+        String(projectId || ""),
+        String(projectName || ""),
+      ),
     /** The folder remembered for a project, or "" when none is set yet. */
     localFolder: (projectId) =>
       ipcRenderer.invoke("mifrat:local-folder", String(projectId || "")),
