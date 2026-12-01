@@ -24,9 +24,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # The notes: this version's section of CHANGELOG.md, then the downloads.
+          node scripts/release-notes.mjs "${GITHUB_REF_NAME#v}" > notes.md
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --draft --title "Mifrat $GITHUB_REF_NAME" \
-              --notes "Download for Windows: Mifrat-Setup.exe · Mac (Apple Silicon): Mifrat-mac-arm64.dmg · Mac (Intel): Mifrat-mac-x64.dmg"
+              --notes-file notes.md
 
   build:
     needs: draft
@@ -46,6 +48,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Build the call-detection helper (Mac)
+        if: runner.os == 'macOS'
+        run: bash scripts/build-micwatch.sh
       - name: Build and upload to the draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

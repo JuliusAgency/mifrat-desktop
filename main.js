@@ -9,6 +9,9 @@
 //     other side of a Zoom / Meet / Teams / WhatsApp call), with no bot joining
 //     the call; the web app transcribes it and drafts the brief, tasks and spec
 //     changes (src/features/meetings);
+//   - the floating button, the tray icon's quick panel and the quick chat
+//     window (overlay.js), live meeting captions in them, and an offer to
+//     transcribe when a call starts (callWatch.js) or a meeting is due;
 //   - the mifrat:// links for Google sign-in and passkeys;
 //   - an offline page, and updates.
 // The page reaches these through preload.js (window.mifratDesktop), and only
@@ -42,6 +45,8 @@ const {
 } = require("electron");
 const path = require("node:path");
 const systemAudio = require("./systemAudio");
+const { createOverlay } = require("./overlay");
+const { watchCalls } = require("./callWatch");
 
 const ORIGIN = "https://mifrat.com";
 // Signed out, the web app sends this to its sign-in page.
@@ -65,6 +70,14 @@ let recording = false;
 let awakeId = -1;
 /** Until when the next screen-capture request may take the computer's sound. */
 let systemAudioArmedUntil = 0;
+/** Quitting for real (the menu, the tray, an update): closing no longer hides. */
+let quitting = false;
+/** @type {ReturnType<typeof createOverlay> | null} */
+let overlay = null;
+/** The calling apps using the microphone now (callWatch.js). */
+let activeCalls = [];
+/** The recording started while a call was on: offer to stop when it ends. */
+let recordingDuringCall = false;
 
 const parse = (url) => {
   try {
@@ -189,24 +202,20 @@ function createWindow() {
       spellcheck: true,
       // Keep compiled JavaScript between launches: faster starts.
       v8CacheOptions: "bypassHeatCheck",
+      // Hidden by the clock it still records, reminds and notifies on time.
+      backgroundThrottling: false,
     },
   });
   win.once("ready-to-show", () => win.show());
   win.on("focus", () => win?.flashFrame(false));
-  // Closing the window mid-meeting would lose the part not yet transcribed.
+  // Closing the window hides it: Mifrat keeps running by the clock (the
+  // floating button, reminders, call offers, a meeting being recorded).
+  // Quit from the tray menu or the app menu.
   win.on("close", (event) => {
-    if (!recording) return;
-    const choice = dialog.showMessageBoxSync(win, {
-      type: "warning",
-      buttons: ["Keep recording", "Close anyway"],
-      defaultId: 0,
-      cancelId: 0,
-      message: "A meeting is being recorded",
-      detail:
-        "Stop the recording in Mifrat first, so the end of the meeting is transcribed.",
-    });
-    if (choice === 0) event.preventDefault();
-    else setRecording(false);
+    if (quitting) return;
+    event.preventDefault();
+    win.hide();
+    overlay?.closeHint();
   });
   win.on("closed", () => {
     win = null;
@@ -214,6 +223,25 @@ function createWindow() {
 
   const contents = win.webContents;
 
+  guardContents(contents);
+
+  // No connection and nothing cached by the web app's service worker: a local
+  // page that comes back by itself once the connection does.
+  contents.on("did-fail-load", (_e, code, _desc, url, isMainFrame) => {
+    if (!isMainFrame || code === -3 /* aborted, e.g. a redirect */) return;
+    win.loadFile(path.join(__dirname, "offline.html"), {
+      query: { retry: isMifrat(url) ? url : START },
+    });
+  });
+
+  const first = pendingLink;
+  pendingLink = null;
+  win.loadURL(START);
+  if (first) contents.once("did-finish-load", () => handleLink(first));
+}
+
+/** What a Mifrat window may open: mifrat.com stays, the rest goes outside. */
+function guardContents(contents) {
   contents.on("will-navigate", (event, url) => {
     if (isMifrat(url) || isInApp(url)) return;
     event.preventDefault();
@@ -243,20 +271,6 @@ function createWindow() {
     else openExternal(url);
     return { action: "deny" };
   });
-
-  // No connection and nothing cached by the web app's service worker: a local
-  // page that comes back by itself once the connection does.
-  contents.on("did-fail-load", (_e, code, _desc, url, isMainFrame) => {
-    if (!isMainFrame || code === -3 /* aborted, e.g. a redirect */) return;
-    win.loadFile(path.join(__dirname, "offline.html"), {
-      query: { retry: isMifrat(url) ? url : START },
-    });
-  });
-
-  const first = pendingLink;
-  pendingLink = null;
-  win.loadURL(START);
-  if (first) contents.once("did-finish-load", () => handleLink(first));
 }
 
 // ---- Bridge for the web page (preload.js) -------------------------------------
@@ -266,6 +280,12 @@ const trusted = (event) =>
   !!win &&
   event.sender === win.webContents &&
   event.senderFrame === win.webContents.mainFrame &&
+  isMifrat(event.senderFrame.url);
+
+/** mifrat.com in the top frame of any Mifrat window (the quick chat too). */
+const fromMifratWindow = (event) =>
+  !!BrowserWindow.fromWebContents(event.sender) &&
+  event.senderFrame === event.sender.mainFrame &&
   isMifrat(event.senderFrame.url);
 
 // Windows has no number on the taskbar icon: a dot on it instead.
@@ -289,6 +309,7 @@ function dot() {
 }
 
 function setRecording(on) {
+  if (!!on && !recording) recordingDuringCall = activeCalls.length > 0;
   recording = !!on;
   if (!recording) systemAudio.stopTap();
   if (recording && awakeId < 0)
@@ -299,15 +320,54 @@ function setRecording(on) {
   }
 }
 
-/** Tells the page to run a command (e.g. the menu's "Record a meeting"). */
-function sendCommand(command) {
-  if (!win || !isMifrat(win.webContents.getURL())) return;
-  showWindow();
+/**
+ * Tells the page to run a command (the menu's "Record a meeting", the
+ * floating button's Transcribe). `show: false` leaves the window where it is,
+ * so recording starts without covering the call. Sent as a user gesture:
+ * capturing the computer's sound needs one.
+ */
+function sendCommand(command, { show = true } = {}) {
+  if (!win) createWindow();
+  if (!isMifrat(win.webContents.getURL())) {
+    showWindow();
+    return;
+  }
+  if (show) showWindow();
   win.webContents
     .executeJavaScript(
       `window.dispatchEvent(new CustomEvent("mifrat-desktop-command", { detail: ${JSON.stringify(command)} }))`,
+      true,
     )
     .catch(() => {});
+}
+
+/** A call started or ended (callWatch.js): offer to start or stop. */
+function onCalls(calls) {
+  const before = activeCalls;
+  activeCalls = calls;
+  if (!overlay) return;
+  const t = overlay.strings();
+  const started = calls.filter((name) => !before.includes(name));
+  if (started.length && !recording && overlay.detectCalls()) {
+    const name = started[0];
+    overlay.suggest({
+      kind: "call",
+      title:
+        name === "browser"
+          ? t.browserUsingMic
+          : t.usingMic.replace("{app}", name),
+      detail: t.transcribeCall,
+    });
+  }
+  if (!calls.length) {
+    if (overlay.suggestion()?.kind === "call") overlay.clearSuggestion();
+    if (recording && recordingDuringCall)
+      overlay.suggest({
+        kind: "call-ended",
+        title: t.callEnded,
+        detail: t.stopTranscribing,
+      });
+  }
 }
 
 // The computer's own sound for meeting recordings.
@@ -398,6 +458,41 @@ function setupBridge() {
 
   ipcMain.on("mifrat:recording", (event, on) => {
     if (trusted(event)) setRecording(on);
+  });
+
+  // The meeting's phase, clock and latest words, for the floating button.
+  ipcMain.on("mifrat:meeting-state", (event, update) => {
+    if (!trusted(event) || !overlay) return;
+    const phase = String(update?.phase || "idle");
+    overlay.setMeeting(
+      {
+        phase,
+        seconds: Math.max(0, Math.floor(Number(update?.seconds) || 0)),
+        line: String(update?.line || "").slice(-200),
+        hasSystemAudio: !!update?.hasSystemAudio,
+      },
+      String(update?.lang || "").slice(0, 5),
+    );
+  });
+
+  // A meeting reminder: the floating button offers to transcribe it.
+  ipcMain.on("mifrat:suggest-meeting", (event, offer) => {
+    if (!trusted(event) || !overlay || recording) return;
+    overlay.suggest({
+      kind: "calendar",
+      title: String(offer?.title || ""),
+      detail: String(offer?.detail || ""),
+      path: sitePath(offer?.path) || undefined,
+    });
+  });
+
+  // The quick chat window opens Mifrat pages in the main window.
+  ipcMain.on("mifrat:open-in-main", (event, target) => {
+    if (!fromMifratWindow(event)) return;
+    const where = sitePath(target);
+    if (!where) return;
+    showWindow();
+    openPath(where);
   });
 
   ipcMain.handle("mifrat:run-local", async (event, req) => {
@@ -491,6 +586,19 @@ function setupMenu() {
           accelerator: "CmdOrCtrl+Shift+M",
           click: () => sendCommand("meeting"),
         },
+        {
+          label: "Live transcript and past meetings",
+          click: () => {
+            showWindow();
+            openPath("/Meetings");
+          },
+        },
+        { type: "separator" },
+        {
+          label: "Ask Julius",
+          accelerator: "CmdOrCtrl+Shift+J",
+          click: () => overlay?.openChat(),
+        },
       ],
     },
     {
@@ -552,17 +660,43 @@ app.whenReady().then(() => {
   if (coldLink) pendingLink = coldLink;
   createWindow();
   setupMenu();
-  win.once("ready-to-show", () => setTimeout(setupUpdates, 3000));
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  overlay = createOverlay({
+    origin: ORIGIN,
+    preload: path.join(__dirname, "preload.js"),
+    isMifrat,
+    guardContents,
+    showMain: showWindow,
+    command: sendCommand,
+    openPath: (target) => openPath(target),
   });
+  overlay.start();
+  const stopCalls = watchCalls(onCalls);
+  app.once("will-quit", stopCalls);
+  win.once("ready-to-show", () => setTimeout(setupUpdates, 3000));
+  // The Dock icon (or a second launch) brings the window back.
+  app.on("activate", showWindow);
 });
 
 app.on("before-quit", (event) => {
-  if (!recording || !win) return;
-  // Cmd+Q mid-meeting: the window's close guard asks first.
-  event.preventDefault();
-  win.close();
+  if (recording && win && !quitting) {
+    // Quitting mid-meeting would lose the part not yet transcribed.
+    const choice = dialog.showMessageBoxSync(win, {
+      type: "warning",
+      buttons: ["Keep recording", "Quit anyway"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "A meeting is being recorded",
+      detail:
+        "Stop the recording in Mifrat first, so the end of the meeting is transcribed.",
+    });
+    if (choice === 0) {
+      event.preventDefault();
+      return;
+    }
+    setRecording(false);
+  }
+  quitting = true;
+  overlay?.destroy();
 });
 
 app.on("window-all-closed", () => {

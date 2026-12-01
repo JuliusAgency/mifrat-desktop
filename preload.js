@@ -58,6 +58,28 @@ if (TRUSTED.has(location.origin)) {
     stopSystemAudio: () => ipcRenderer.send("mifrat:system-audio-stop"),
     /** While true, the computer does not sleep and closing the app asks first. */
     setRecording: (on) => ipcRenderer.send("mifrat:recording", !!on),
+    /**
+     * The meeting's phase, clock and latest words, for the floating button
+     * and the tray panel (1.3.0).
+     */
+    meetingState: ({ phase, seconds, line, hasSystemAudio } = {}) =>
+      ipcRenderer.send("mifrat:meeting-state", {
+        phase: String(phase || "idle"),
+        seconds: Number(seconds) || 0,
+        line: String(line || ""),
+        hasSystemAudio: !!hasSystemAudio,
+        lang: String(document.documentElement.lang || ""),
+      }),
+    /** A meeting is due: the floating button offers to transcribe it. */
+    suggestMeeting: ({ kind, title, detail, path } = {}) =>
+      ipcRenderer.send("mifrat:suggest-meeting", {
+        kind: String(kind || "calendar"),
+        title: String(title || ""),
+        detail: String(detail || ""),
+        path: String(path || ""),
+      }),
+    /** From the quick chat window: open a Mifrat page in the main window. */
+    openInMain: (path) => ipcRenderer.send("mifrat:open-in-main", String(path || "")),
     /** The folder remembered for a project, or "" when none is set yet. */
     localFolder: (projectId) =>
       ipcRenderer.invoke("mifrat:local-folder", String(projectId || "")),
