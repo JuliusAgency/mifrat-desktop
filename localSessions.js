@@ -23,6 +23,43 @@ const MAX_OUTPUT = 4_000;
 const RESUME_ID = /^[\w-]{6,80}$/;
 
 const dataDir = () => path.join(app.getPath("userData"), "local-sessions");
+const recentFile = () => path.join(app.getPath("userData"), "local-recent-folders.json");
+const MAX_TAGS = 12;
+
+/** Tags as the person typed them: trimmed, without "#", unique, short. */
+function cleanTags(tags) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of Array.isArray(tags) ? tags : []) {
+    const tag = String(raw || "").replace(/^#+/, "").replace(/\s+/g, " ").trim().slice(0, 32);
+    const key = tag.toLowerCase();
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+    if (out.length >= MAX_TAGS) break;
+  }
+  return out;
+}
+
+// Folders picked for chats that have no project: the page sees only an id
+// and a name, never the path, and can only pick from what the person chose
+// in the system dialog.
+function readRecent() {
+  try {
+    const list = JSON.parse(fs.readFileSync(recentFile(), "utf8"));
+    return Array.isArray(list) ? list.filter((f) => f && f.id && f.path) : [];
+  } catch {
+    return [];
+  }
+}
+function writeRecent(list) {
+  try {
+    fs.mkdirSync(path.dirname(recentFile()), { recursive: true });
+    fs.writeFileSync(recentFile(), JSON.stringify(list.slice(0, 20), null, 2));
+  } catch {
+    /* only a convenience */
+  }
+}
 
 // ---- Finding the installed tools --------------------------------------------
 
@@ -123,7 +160,7 @@ function toolSummary(name, input = {}) {
 
 // ---- Sessions -----------------------------------------------------------------
 
-function createLocalSessions({ emit, folderFor }) {
+function createLocalSessions({ emit, folderFor, pickFolder }) {
   /** @type {Map<string, any>} */
   const sessions = new Map();
   let loaded = false;
@@ -586,7 +623,11 @@ function createLocalSessions({ emit, folderFor }) {
     const prompt = String(req.prompt || "").slice(0, MAX_TEXT).trim();
     if (!prompt) return { ok: false, reason: "empty" };
     if (!findTool(agent)) return { ok: false, reason: "not-installed" };
-    const folder = folderFor(String(req.projectId || ""));
+    // A project's chat runs in the project's folder; a chat without a
+    // project in a folder the person picked for it.
+    const folder = req.projectId
+      ? folderFor(String(req.projectId))
+      : recentFolder(String(req.folderId || ""));
     if (!folder) return { ok: false, reason: "no-folder" };
     const now = Date.now();
     const record = {
@@ -597,6 +638,7 @@ function createLocalSessions({ emit, folderFor }) {
       projectName: String(req.projectName || "").slice(0, 200),
       folder,
       title: prompt.split("\n")[0].slice(0, 120),
+      tags: cleanTags(req.tags),
       status: "starting",
       agentSessionId: "",
       createdAt: now,
@@ -676,7 +718,65 @@ function createLocalSessions({ emit, folderFor }) {
     for (const session of sessions.values()) session.proc?.kill();
   }
 
-  return { agents, list, read, start, send, answer, stop, close, remove, shutdown };
+  /** The path of a folder picked earlier, if it still exists. */
+  function recentFolder(id) {
+    const found = readRecent().find((f) => f.id === id);
+    if (!found || !fs.existsSync(found.path)) return "";
+    writeRecent([{ ...found, usedAt: Date.now() }, ...readRecent().filter((f) => f.id !== id)]);
+    return found.path;
+  }
+
+  /** Folders picked for chats without a project, newest first (no paths). */
+  function folders() {
+    return readRecent()
+      .filter((f) => fs.existsSync(f.path))
+      .map((f) => ({ id: f.id, name: path.basename(f.path) || f.path }));
+  }
+
+  /** The system dialog: the person picks a folder; the page gets its id. */
+  async function chooseFolder(win) {
+    const picked = await pickFolder(win, "");
+    if (!picked) return null;
+    const list = readRecent();
+    const existing = list.find((f) => f.path === picked);
+    const entry = existing || { id: crypto.randomUUID(), path: picked };
+    writeRecent([{ ...entry, usedAt: Date.now() }, ...list.filter((f) => f.id !== entry.id)]);
+    return { id: entry.id, name: path.basename(picked) || picked };
+  }
+
+  function rename(id, title) {
+    load();
+    const session = sessions.get(String(id));
+    const name = String(title || "").replace(/\s+/g, " ").trim().slice(0, 120);
+    if (!session || !name) return { ok: false };
+    touch(session, { title: name });
+    return { ok: true };
+  }
+
+  function setTags(id, tags) {
+    load();
+    const session = sessions.get(String(id));
+    if (!session) return { ok: false };
+    touch(session, { tags: cleanTags(tags) });
+    return { ok: true };
+  }
+
+  return {
+    agents,
+    list,
+    read,
+    start,
+    send,
+    answer,
+    stop,
+    close,
+    remove,
+    rename,
+    setTags,
+    folders,
+    chooseFolder,
+    shutdown,
+  };
 }
 
 module.exports = { createLocalSessions, toolSummary };

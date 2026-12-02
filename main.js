@@ -84,6 +84,7 @@ function sessions() {
           win.webContents.send("mifrat:session-event", payload);
       },
       folderFor: (projectId) => require("./localRun").folderFor(projectId),
+      pickFolder: (owner, name) => require("./localRun").pickFolder(owner, name),
     });
   return localSessions;
 }
@@ -568,6 +569,24 @@ function setupBridge() {
   );
   ipcMain.handle("mifrat:session-close", (event, id) =>
     trusted(event) ? sessions().close(String(id || "")) : { ok: false },
+  );
+  ipcMain.handle("mifrat:session-rename", (event, id, title) =>
+    trusted(event)
+      ? sessions().rename(String(id || ""), String(title || ""))
+      : { ok: false },
+  );
+  ipcMain.handle("mifrat:session-tags", (event, id, tags) =>
+    trusted(event)
+      ? sessions().setTags(String(id || ""), Array.isArray(tags) ? tags.map(String) : [])
+      : { ok: false },
+  );
+  ipcMain.handle("mifrat:session-folders", (event) =>
+    trusted(event) ? sessions().folders() : [],
+  );
+  ipcMain.handle("mifrat:session-choose-folder", (event) =>
+    trusted(event)
+      ? sessions().chooseFolder(BrowserWindow.fromWebContents(event.sender))
+      : null,
   );
   ipcMain.handle("mifrat:session-remove", (event, id) =>
     trusted(event) ? sessions().remove(String(id || "")) : { ok: false },

@@ -4,6 +4,12 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.8.0
+
+- **Rename and delete Claude Code and Codex chats** in Chat history, like Julius's chats.
+- **Claude Code and Codex chats without a project.** New chat (+) outside a project starts one in a folder you pick on this computer; the folders you picked before are offered again.
+- **Tags.** Add tags to a Claude Code or Codex chat from its top line. Chat history shows each chat's tags, and a tag at the top of the list shows only the chats that have it.
+
 ## 1.7.0
 
 - **Claude Code and Codex are chats in the project chat.** In a project's Chat history, New chat (+) now offers Julius, Claude Code or Codex. A Claude Code or Codex chat looks and works like Julius's: replies stream in, every step shows (a sub-agent's steps under the step that started it), / lists Claude Code's own commands, Stop stops it, and its permission questions come as Allow / Allow for this chat / Deny cards. These chats are listed in Chat history with Julius's and pick up where they left off. The separate Local work page is gone.

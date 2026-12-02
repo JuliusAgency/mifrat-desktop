@@ -111,14 +111,31 @@ if (TRUSTED.has(location.origin)) {
       agents: () => ipcRenderer.invoke("mifrat:session-agents"),
       list: () => ipcRenderer.invoke("mifrat:session-list"),
       read: (id) => ipcRenderer.invoke("mifrat:session-read", String(id || "")),
-      start: ({ agent, mode, projectId, projectName, prompt } = {}) =>
+      start: ({ agent, mode, projectId, projectName, prompt, folderId, tags } = {}) =>
         ipcRenderer.invoke("mifrat:session-start", {
           agent: String(agent || ""),
           mode: String(mode || ""),
           projectId: String(projectId || ""),
           projectName: String(projectName || ""),
           prompt: String(prompt || ""),
+          // 1.8.0: a chat without a project runs in a folder picked for it.
+          folderId: String(folderId || ""),
+          tags: Array.isArray(tags) ? tags.map(String).slice(0, 12) : [],
         }),
+      /** 1.8.0: the chat's name in Chat history. */
+      rename: (id, title) =>
+        ipcRenderer.invoke("mifrat:session-rename", String(id || ""), String(title || "")),
+      /** 1.8.0: the chat's tags. */
+      setTags: (id, tags) =>
+        ipcRenderer.invoke(
+          "mifrat:session-tags",
+          String(id || ""),
+          Array.isArray(tags) ? tags.map(String).slice(0, 12) : [],
+        ),
+      /** 1.8.0: folders picked for chats without a project ({ id, name }). */
+      folders: () => ipcRenderer.invoke("mifrat:session-folders"),
+      /** 1.8.0: pick a folder in the system dialog; { id, name } or null. */
+      chooseFolder: () => ipcRenderer.invoke("mifrat:session-choose-folder"),
       send: (id, text) =>
         ipcRenderer.invoke("mifrat:session-send", String(id || ""), String(text || "")),
       answer: (id, askId, decision) =>
