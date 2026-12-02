@@ -4,6 +4,11 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.8.1
+
+- **Updates arrive again.** Versions 1.7.0 and 1.8.0 went live without their installers, so the app could not update to them. This version, and every one after it, is published only with its installers.
+- **Claude Code and Codex in the chat's mode switch.** In a project's chat, the switch at the top now reads Julius, Julius Code, Claude Code and Codex (the ones installed on this computer). Pick Claude Code to start a chat with it in the project's folder.
+
 ## 1.8.0
 
 - **Rename and delete Claude Code and Codex chats** in Chat history, like Julius's chats.

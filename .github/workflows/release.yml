@@ -51,7 +51,7 @@ jobs:
       - name: Build the call-detection helper (Mac)
         if: runner.os == 'macOS'
         run: bash scripts/build-micwatch.sh
-      - name: Build and upload to the draft
+      - name: Build the installers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Only the certificate given here is used, never a keychain lookup.
@@ -67,7 +67,19 @@ jobs:
         run: |
           # An empty CSC_LINK reads as a file path: without the secrets, drop it.
           if [ -z "$CSC_LINK" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
-          npx electron-builder --config electron-builder.config.js ${{ matrix.args }} --publish always
+          npx electron-builder --config electron-builder.config.js ${{ matrix.args }} --publish never
+      # Uploaded by gh to the one release the draft job made: electron-builder
+      # publishing on its own made a separate draft per build (1.7.0, 1.8.0),
+      # and the release that went live had no files, so no app updated.
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(dist/*.exe dist/*.dmg dist/*.zip dist/*.blockmap dist/latest*.yml)
+          test ${#files[@]} -gt 0 || { echo "no installers in dist/"; exit 1; }
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
 
   publish:
     needs: build
@@ -76,4 +88,10 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        run: |
+          # Never publish a release without its installers and update feeds.
+          names="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq ".assets[].name")"
+          for need in latest.yml latest-mac.yml Mifrat-Setup.exe; do
+            echo "$names" | grep -qx "$need" || { echo "missing $need"; exit 1; }
+          done
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
