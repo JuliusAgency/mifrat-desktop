@@ -4,6 +4,10 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.5.0
+
+- **The quick chat is glass now:** no white title bar and no logo. The project picker is the header, with buttons to open the chat in Mifrat and to close it. On Windows 11 22H2 or newer, and on Mac, the window is frosted see-through glass; on older Windows it is Mifrat's solid light glass.
+
 ## 1.4.2
 
 - **A click on the floating button opens the quick chat**, not Mifrat. Click again to hide it. Open Mifrat is still in the button's menu and the tray.

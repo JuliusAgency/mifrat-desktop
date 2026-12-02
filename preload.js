@@ -80,6 +80,8 @@ if (TRUSTED.has(location.origin)) {
       }),
     /** From the quick chat window: open a Mifrat page in the main window. */
     openInMain: (path) => ipcRenderer.send("mifrat:open-in-main", String(path || "")),
+    /** From the quick chat window (1.5.0): hide it (its close button). */
+    hideChat: () => ipcRenderer.send("mifrat:hide-chat"),
     /**
      * Chat context from the project's folder on this computer (1.4.0):
      * its text files (folder map), the text of picked files, and choosing the

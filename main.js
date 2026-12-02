@@ -502,6 +502,12 @@ function setupBridge() {
     openPath(where);
   });
 
+  // The quick chat page has no window frame: its close button hides it.
+  ipcMain.on("mifrat:hide-chat", (event) => {
+    if (!fromMifratWindow(event)) return;
+    overlay?.hideChat();
+  });
+
   ipcMain.handle("mifrat:run-local", async (event, req) => {
     if (!trusted(event)) return { ok: false, reason: "refused" };
     return require("./localRun").runLocal(win, req || {});

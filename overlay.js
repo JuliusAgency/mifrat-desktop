@@ -23,6 +23,17 @@ const {
 const fs = require("node:fs");
 const path = require("node:path");
 
+/**
+ * The quick chat's material: Windows 11 22H2+ (build 22621) has acrylic,
+ * macOS has vibrancy; anything older gets "solid" (the page paints it).
+ */
+function chatMaterial() {
+  if (process.platform === "darwin") return "vibrancy";
+  if (process.platform !== "win32") return "solid";
+  const build = Number(String(require("node:os").release()).split(".")[2]) || 0;
+  return build >= 22621 ? "acrylic" : "solid";
+}
+
 const BUBBLE_W = 460;
 const BUBBLE_H = 220;
 const PANEL_W = 300;
@@ -448,7 +459,21 @@ function createOverlay(deps) {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     const width = 440;
     const height = Math.min(700, area.height - 40);
+    const material = chatMaterial();
     chat = new BrowserWindow({
+      // Frameless glass: the page draws its own header (project picker and
+      // a close button). Real blur where the system has it; elsewhere the
+      // page paints Mifrat's solid glass.
+      frame: false,
+      ...(material === "acrylic"
+        ? { backgroundMaterial: "acrylic", backgroundColor: "#00000000" }
+        : material === "vibrancy"
+          ? {
+              vibrancy: "under-window",
+              visualEffectState: "active",
+              backgroundColor: "#00000000",
+            }
+          : { backgroundColor: "#f3f1f9" }),
       width,
       height,
       x:
@@ -462,7 +487,6 @@ function createOverlay(deps) {
       icon,
       alwaysOnTop: true,
       autoHideMenuBar: true,
-      backgroundColor: "#ffffff",
       show: false,
       webPreferences: {
         preload: deps.preload,
@@ -477,7 +501,12 @@ function createOverlay(deps) {
     chat.on("closed", () => {
       chat = null;
     });
-    chat.loadURL(`${deps.origin}/QuickChat`);
+    chat.loadURL(`${deps.origin}/QuickChat?material=${material}`);
+  }
+
+  /** The quick chat page's close button hides the window (it keeps its chat). */
+  function hideChat() {
+    if (chat && !chat.isDestroyed()) chat.hide();
   }
 
   // ---- Suggestions (a call started, a meeting is due, the call ended) -----
@@ -682,6 +711,7 @@ function createOverlay(deps) {
       new Notification({ title: s().stillRunning, body: s().stillRunningBody }).show();
     },
     openChat,
+    hideChat,
     destroy() {
       tray?.destroy();
       tray = null;
