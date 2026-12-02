@@ -7,6 +7,7 @@ const ACTIONS = new Set([
   "open",
   "transcript",
   "chat",
+  "toggle-chat",
   "accept",
   "dismiss",
   "menu",

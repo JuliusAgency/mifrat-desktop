@@ -463,13 +463,13 @@
         });
         // A press that travelled is a drag even when no move event came
         // through (the window moves under the pointer); only a still press
-        // opens Mifrat.
+        // opens the quick chat.
         $("circle").addEventListener("pointerup", (event) => {
           if (!press) return;
           const travelled =
             Math.abs(event.screenX - press.x) + Math.abs(event.screenY - press.y) > 4;
           if (press.dragging) window.bubble.drag("end");
-          else if (!travelled) window.bubble.action("open");
+          else if (!travelled) window.bubble.action("toggle-chat");
           press = null;
         });
         const cancelPress = () => {

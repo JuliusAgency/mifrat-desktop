@@ -538,7 +538,11 @@ function createOverlay(deps) {
   ipcMain.on("bubble:action", (event, action) => {
     if (!fromOverlay(event)) return;
     // The release of a drag is not a click on the button.
-    if (action === "open" && (drag || Date.now() - dragEndedAt < 400)) return;
+    if (
+      (action === "open" || action === "toggle-chat") &&
+      (drag || Date.now() - dragEndedAt < 400)
+    )
+      return;
     const live = ["recording", "paused"].includes(state.meeting.phase);
     switch (action) {
       case "toggle-meeting":
@@ -555,6 +559,12 @@ function createOverlay(deps) {
         break;
       case "chat":
         openChat();
+        break;
+      case "toggle-chat":
+        // The button itself: opens the quick chat, a second click hides it.
+        if (chat && !chat.isDestroyed() && chat.isVisible() && chat.isFocused())
+          chat.hide();
+        else openChat();
         break;
       case "accept":
         acceptSuggestion();

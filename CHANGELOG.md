@@ -4,6 +4,11 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.4.2
+
+- **A click on the floating button opens the quick chat**, not Mifrat. Click again to hide it. Open Mifrat is still in the button's menu and the tray.
+- **The quick chat's project list can be searched:** type a few letters to find any of your projects, not just the latest 50.
+
 ## 1.4.1
 
 - **The floating button stays in view** over Mifrat's own window, and it is smaller, in a see-through glass style.
