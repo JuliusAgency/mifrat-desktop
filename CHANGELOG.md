@@ -4,6 +4,10 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.7.0
+
+- **Claude Code and Codex are chats in the project chat.** In a project's Chat history, New chat (+) now offers Julius, Claude Code or Codex. A Claude Code or Codex chat looks and works like Julius's: replies stream in, every step shows (a sub-agent's steps under the step that started it), / lists Claude Code's own commands, Stop stops it, and its permission questions come as Allow / Allow for this chat / Deny cards. These chats are listed in Chat history with Julius's and pick up where they left off. The separate Local work page is gone.
+
 ## 1.6.0
 
 - **Claude Code and Codex, run from Mifrat.** A new Local work page in the side bar starts a session on this computer, in the project's folder (chosen once per project), with Claude Code or Codex. Every step shows as it happens: what it reads, edits and runs. Its permission questions come to Mifrat as Allow, Allow for this session, or Deny. You can stop a session, send a follow-up, or reopen an earlier one and carry on. It uses the Claude Code or Codex you already have installed and signed in; nothing goes through Mifrat's servers.

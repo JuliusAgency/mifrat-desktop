@@ -213,6 +213,8 @@ function createLocalSessions({ emit, folderFor }) {
       "--output-format",
       "stream-json",
       "--verbose",
+      // Text streams in as it is written, like Julius's own replies.
+      "--include-partial-messages",
       "--permission-prompt-tool",
       "stdio",
       "--permission-mode",
@@ -223,10 +225,17 @@ function createLocalSessions({ emit, folderFor }) {
     const proc = launch(findTool("claude"), args, record.folder);
     session.proc = proc;
     session.tools = new Map();
+    // Text being streamed, per model message: its entries in order.
+    const streams = new Map();
+    let streamingMessage = "";
+    const initId = crypto.randomUUID();
     const write = (message) => {
       if (proc.stdin.writable) proc.stdin.write(`${JSON.stringify(message)}\n`);
     };
     session.write = write;
+    /** The entry a sub-agent's step belongs under (its Task call), if any. */
+    const parentOf = (m) =>
+      m.parent_tool_use_id ? session.tools.get(m.parent_tool_use_id) || "" : "";
     session.sendText = (text) =>
       write({
         type: "user",
@@ -260,18 +269,53 @@ function createLocalSessions({ emit, folderFor }) {
     lines(proc.stdout, (m) => {
       if (m.type === "system" && m.subtype === "init") {
         touch(session, { agentSessionId: m.session_id || record.agentSessionId, status: "running" });
+      } else if (m.type === "control_response" && m.response?.request_id === initId) {
+        // The session's slash commands (built-in, the person's and the
+        // project's), for the composer's "/" list.
+        const commands = (m.response?.response?.commands || [])
+          .filter((c) => c && typeof c.name === "string")
+          .slice(0, 300)
+          .map((c) => ({
+            name: c.name.slice(0, 80),
+            description: String(c.description || "").slice(0, 200),
+            argumentHint: String(c.argumentHint || "").slice(0, 80),
+          }));
+        touch(session, { commands });
+      } else if (m.type === "stream_event" && !m.parent_tool_use_id) {
+        const event = m.event || {};
+        if (event.type === "message_start") streamingMessage = event.message?.id || "";
+        else if (event.type === "content_block_start" && event.content_block?.type === "text") {
+          const entry = add(session, { kind: "text", text: "", streaming: true });
+          const list = streams.get(streamingMessage) || [];
+          list.push(entry.id);
+          streams.set(streamingMessage, list);
+        } else if (event.type === "content_block_delta" && event.delta?.type === "text_delta") {
+          const list = streams.get(streamingMessage) || [];
+          const entryId = list[list.length - 1];
+          const entry = session.entries.find((e) => e.id === entryId);
+          if (entry && entry.streaming)
+            update(session, entryId, { text: clip(entry.text + (event.delta.text || ""), MAX_TEXT) });
+        }
       } else if (m.type === "assistant") {
-        if (m.parent_tool_use_id) return; // a sub-agent's inner steps
+        const parentId = parentOf(m);
+        const pending = streams.get(m.message?.id || "") || [];
         for (const block of m.message?.content || []) {
-          if (block.type === "text" && block.text?.trim())
-            add(session, { kind: "text", text: clip(block.text, MAX_TEXT) });
-          else if (block.type === "tool_use") {
+          if (block.type === "text" && block.text?.trim()) {
+            // The streamed entry becomes the final text; else a new one.
+            const streamedId = parentId ? "" : pending.find((id) =>
+              session.entries.find((e) => e.id === id && e.streaming),
+            );
+            if (streamedId)
+              update(session, streamedId, { text: clip(block.text, MAX_TEXT), streaming: false });
+            else add(session, { kind: "text", text: clip(block.text, MAX_TEXT), parentId });
+          } else if (block.type === "tool_use") {
             const entry = add(session, {
               kind: "tool",
               name: block.name,
               summary: toolSummary(block.name, block.input),
               detail: clip(block.input, 2_000),
               status: "running",
+              parentId,
             });
             session.tools.set(block.id, entry.id);
           }
@@ -314,6 +358,10 @@ function createLocalSessions({ emit, folderFor }) {
           });
         }
       } else if (m.type === "result") {
+        // Anything still marked as streaming is as complete as it gets.
+        for (const entry of session.entries)
+          if (entry.streaming) update(session, entry.id, { streaming: false });
+        streams.clear();
         add(session, {
           kind: "result",
           text: clip(m.result || "", MAX_TEXT),
@@ -324,7 +372,7 @@ function createLocalSessions({ emit, folderFor }) {
       }
     });
     wireExit(session, proc);
-    write({ type: "control_request", request_id: crypto.randomUUID(), request: { subtype: "initialize", hooks: null } });
+    write({ type: "control_request", request_id: initId, request: { subtype: "initialize", hooks: null } });
     if (firstText) session.sendText(firstText);
   }
 
