@@ -74,6 +74,19 @@ let systemAudioArmedUntil = 0;
 let quitting = false;
 /** @type {ReturnType<typeof createOverlay> | null} */
 let overlay = null;
+/** Claude Code / Codex sessions run from the Local work page (localSessions.js). */
+let localSessions = null;
+function sessions() {
+  if (!localSessions)
+    localSessions = require("./localSessions").createLocalSessions({
+      emit: (payload) => {
+        if (win && !win.isDestroyed() && isMifrat(win.webContents.getURL()))
+          win.webContents.send("mifrat:session-event", payload);
+      },
+      folderFor: (projectId) => require("./localRun").folderFor(projectId),
+    });
+  return localSessions;
+}
 /** The calling apps using the microphone now (callWatch.js). */
 let activeCalls = [];
 /** The recording started while a call was on: offer to stop when it ends. */
@@ -528,6 +541,38 @@ function setupBridge() {
     if (!fromMifratWindow(event)) return { files: [], skipped: [] };
     return require("./localContext").read(String(projectId || ""), paths);
   });
+  // Local work (1.6.0): Claude Code / Codex sessions. Only the main window
+  // drives them; the page sends text and choices, never commands or paths.
+  ipcMain.handle("mifrat:session-agents", (event) =>
+    trusted(event) ? sessions().agents() : { claude: false, codex: false },
+  );
+  ipcMain.handle("mifrat:session-list", (event) =>
+    trusted(event) ? sessions().list() : [],
+  );
+  ipcMain.handle("mifrat:session-read", (event, id) =>
+    trusted(event) ? sessions().read(String(id || "")) : null,
+  );
+  ipcMain.handle("mifrat:session-start", (event, req) =>
+    trusted(event) ? sessions().start(req || {}) : { ok: false, reason: "refused" },
+  );
+  ipcMain.handle("mifrat:session-send", (event, id, text) =>
+    trusted(event) ? sessions().send(String(id || ""), String(text || "")) : { ok: false },
+  );
+  ipcMain.handle("mifrat:session-answer", (event, id, askId, decision) =>
+    trusted(event)
+      ? sessions().answer(String(id || ""), String(askId || ""), String(decision || ""))
+      : { ok: false },
+  );
+  ipcMain.handle("mifrat:session-stop", (event, id) =>
+    trusted(event) ? sessions().stop(String(id || "")) : { ok: false },
+  );
+  ipcMain.handle("mifrat:session-close", (event, id) =>
+    trusted(event) ? sessions().close(String(id || "")) : { ok: false },
+  );
+  ipcMain.handle("mifrat:session-remove", (event, id) =>
+    trusted(event) ? sessions().remove(String(id || "")) : { ok: false },
+  );
+
   ipcMain.handle("mifrat:local-choose", (event, projectId, projectName) => {
     if (!fromMifratWindow(event)) return "";
     const owner = BrowserWindow.fromWebContents(event.sender);
@@ -701,6 +746,7 @@ app.whenReady().then(() => {
   overlay.start();
   const stopCalls = watchCalls(onCalls);
   app.once("will-quit", stopCalls);
+  app.once("will-quit", () => localSessions?.shutdown());
   win.once("ready-to-show", () => setTimeout(setupUpdates, 3000));
   // The Dock icon (or a second launch) brings the window back.
   app.on("activate", showWindow);

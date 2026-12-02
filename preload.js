@@ -101,6 +101,43 @@ if (TRUSTED.has(location.origin)) {
         String(projectId || ""),
         String(projectName || ""),
       ),
+    /**
+     * Local work (1.6.0): Claude Code / Codex sessions on this computer, in
+     * the folder remembered for the project. The page sends only text and
+     * choices; agent is "claude" | "codex", mode "default" | "acceptEdits" |
+     * "plan", decision "allow" | "allowSession" | "deny".
+     */
+    sessions: {
+      agents: () => ipcRenderer.invoke("mifrat:session-agents"),
+      list: () => ipcRenderer.invoke("mifrat:session-list"),
+      read: (id) => ipcRenderer.invoke("mifrat:session-read", String(id || "")),
+      start: ({ agent, mode, projectId, projectName, prompt } = {}) =>
+        ipcRenderer.invoke("mifrat:session-start", {
+          agent: String(agent || ""),
+          mode: String(mode || ""),
+          projectId: String(projectId || ""),
+          projectName: String(projectName || ""),
+          prompt: String(prompt || ""),
+        }),
+      send: (id, text) =>
+        ipcRenderer.invoke("mifrat:session-send", String(id || ""), String(text || "")),
+      answer: (id, askId, decision) =>
+        ipcRenderer.invoke(
+          "mifrat:session-answer",
+          String(id || ""),
+          String(askId || ""),
+          String(decision || ""),
+        ),
+      stop: (id) => ipcRenderer.invoke("mifrat:session-stop", String(id || "")),
+      close: (id) => ipcRenderer.invoke("mifrat:session-close", String(id || "")),
+      remove: (id) => ipcRenderer.invoke("mifrat:session-remove", String(id || "")),
+      /** Every step and status change; returns an unsubscribe. */
+      onEvent: (listener) => {
+        const handler = (_event, payload) => listener(payload);
+        ipcRenderer.on("mifrat:session-event", handler);
+        return () => ipcRenderer.removeListener("mifrat:session-event", handler);
+      },
+    },
     /** The folder remembered for a project, or "" when none is set yet. */
     localFolder: (projectId) =>
       ipcRenderer.invoke("mifrat:local-folder", String(projectId || "")),

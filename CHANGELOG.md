@@ -4,6 +4,10 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.6.0
+
+- **Claude Code and Codex, run from Mifrat.** A new Local work page in the side bar starts a session on this computer, in the project's folder (chosen once per project), with Claude Code or Codex. Every step shows as it happens: what it reads, edits and runs. Its permission questions come to Mifrat as Allow, Allow for this session, or Deny. You can stop a session, send a follow-up, or reopen an earlier one and carry on. It uses the Claude Code or Codex you already have installed and signed in; nothing goes through Mifrat's servers.
+
 ## 1.5.0
 
 - **The quick chat is glass now:** no white title bar and no logo. The project picker is the header, with buttons to open the chat in Mifrat and to close it. On Windows 11 22H2 or newer, and on Mac, the window is frosted see-through glass; on older Windows it is Mifrat's solid light glass.
