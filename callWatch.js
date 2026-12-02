@@ -15,9 +15,9 @@
 const { execFile, spawn } = require("node:child_process");
 const path = require("node:path");
 
-const POLL_MS = 3_000;
+const POLL_MS = 1_500;
 /** A call app must hold the microphone this long before it counts. */
-const SETTLE_MS = 6_000;
+const SETTLE_MS = 2_000;
 
 /** Known calling apps: a substring of the exe / bundle id → the name shown. */
 const CALL_APPS = [

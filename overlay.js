@@ -206,6 +206,7 @@ function createOverlay(deps) {
   let tray = null;
   let panelWatch = null;
   let drag = null;
+  let dragEndedAt = 0;
 
   const icon = path.join(__dirname, "build", "icon.png");
 
@@ -536,6 +537,8 @@ function createOverlay(deps) {
 
   ipcMain.on("bubble:action", (event, action) => {
     if (!fromOverlay(event)) return;
+    // The release of a drag is not a click on the button.
+    if (action === "open" && (drag || Date.now() - dragEndedAt < 400)) return;
     const live = ["recording", "paused"].includes(state.meeting.phase);
     switch (action) {
       case "toggle-meeting":
@@ -576,6 +579,8 @@ function createOverlay(deps) {
   // Only the buttons take the pointer; the rest of the window lets it through.
   ipcMain.on("bubble:hover", (event, over) => {
     if (!bubble || event.sender !== bubble.webContents) return;
+    // While dragging, the button keeps the pointer so the release lands on it.
+    if (drag && !over) return;
     bubble.setIgnoreMouseEvents(!over, { forward: true });
   });
 
@@ -602,6 +607,7 @@ function createOverlay(deps) {
     } else if (drag) {
       clearInterval(drag.timer);
       drag = null;
+      dragEndedAt = Date.now();
       const bounds = bubble.getBounds();
       const area = screen.getDisplayMatching(bounds).workArea;
       const centre = bounds.x + BUBBLE_W / 2;
@@ -616,7 +622,18 @@ function createOverlay(deps) {
   screen.on("display-metrics-changed", () => bubble?.setBounds(bubbleBounds()));
   screen.on("display-removed", () => bubble?.setBounds(bubbleBounds()));
 
+  /**
+   * Back on top: on Windows a window brought forward (Mifrat's own, opened
+   * from the tray) can cover the floating button, topmost or not.
+   */
+  function raise() {
+    if (!bubble || bubble.isDestroyed() || !bubble.isVisible()) return;
+    bubble.setAlwaysOnTop(true, "floating");
+    bubble.moveTop();
+  }
+
   return {
+    raise,
     start() {
       setupTray();
       if (settings.bubble) showBubble();

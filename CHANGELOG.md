@@ -4,6 +4,12 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.4.1
+
+- **The floating button stays in view** over Mifrat's own window, and it is smaller, in a see-through glass style.
+- **Dragging the button just moves it.** Letting go after a drag no longer opens Mifrat.
+- **Calls are noticed sooner:** the offer to transcribe appears about 3 seconds after a call starts (it took up to 10).
+
 ## 1.4.0
 
 - **Every meeting is saved.** When you stop recording, the meeting is saved right away: in Meetings, and as a file in the project's **Files › Meetings** (transcript and Julius's notes). A meeting without a project waits in Meetings until you choose one.

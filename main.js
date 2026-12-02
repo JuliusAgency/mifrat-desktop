@@ -207,7 +207,13 @@ function createWindow() {
     },
   });
   win.once("ready-to-show", () => win.show());
-  win.on("focus", () => win?.flashFrame(false));
+  win.on("focus", () => {
+    win?.flashFrame(false);
+    overlay?.raise();
+  });
+  // The floating button stays visible over Mifrat's own window too.
+  for (const shown of ["show", "restore", "maximize"])
+    win.on(shown, () => setTimeout(() => overlay?.raise(), 50));
   // Closing the window hides it: Mifrat keeps running by the clock (the
   // floating button, reminders, call offers, a meeting being recorded).
   // Quit from the tray menu or the app menu.

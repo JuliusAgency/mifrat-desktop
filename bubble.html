@@ -20,6 +20,9 @@
         --red: #dc2626;
         --violet: #7c3aed;
         --shadow: 0 6px 24px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.12);
+        --glass: rgba(255, 255, 255, 0.28);
+        --glass-rim: rgba(255, 255, 255, 0.45);
+        --glass-shine: rgba(255, 255, 255, 0.6);
         font-family:
           -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Hebrew", Arial, sans-serif;
         font-size: 13px;
@@ -32,6 +35,9 @@
           --surface: #2c2c2e;
           --tint: #3a3a3c;
           --shadow: 0 6px 24px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
+          --glass: rgba(40, 40, 44, 0.42);
+          --glass-rim: rgba(255, 255, 255, 0.14);
+          --glass-shine: rgba(255, 255, 255, 0.18);
         }
       }
       * {
@@ -77,13 +83,20 @@
         left: 4px;
         flex-direction: row;
       }
+      /* Smaller, and glass rather than a white disc (owner, 2026-12-02):
+         a translucent tint with a light rim, over the screen behind it. */
       .circle {
         position: relative;
-        width: 46px;
-        height: 46px;
+        width: 38px;
+        height: 38px;
         border-radius: 50%;
-        background: var(--surface);
-        box-shadow: var(--shadow);
+        background: var(--glass);
+        backdrop-filter: blur(18px) saturate(180%);
+        -webkit-backdrop-filter: blur(18px) saturate(180%);
+        box-shadow:
+          inset 0 0 0 1px var(--glass-rim),
+          inset 0 1px 0 var(--glass-shine),
+          0 4px 14px rgba(0, 0, 0, 0.16);
         display: grid;
         place-items: center;
         cursor: grab;
@@ -94,9 +107,9 @@
         transform: scale(1.06);
       }
       .circle img {
-        width: 30px;
-        height: 30px;
-        border-radius: 8px;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
         pointer-events: none;
       }
       .circle.live::after {
@@ -448,11 +461,25 @@
             window.bubble.drag("start");
           }
         });
-        $("circle").addEventListener("pointerup", () => {
+        // A press that travelled is a drag even when no move event came
+        // through (the window moves under the pointer); only a still press
+        // opens Mifrat.
+        $("circle").addEventListener("pointerup", (event) => {
           if (!press) return;
+          const travelled =
+            Math.abs(event.screenX - press.x) + Math.abs(event.screenY - press.y) > 4;
           if (press.dragging) window.bubble.drag("end");
-          else window.bubble.action("open");
+          else if (!travelled) window.bubble.action("open");
           press = null;
+        });
+        const cancelPress = () => {
+          if (press?.dragging) window.bubble.drag("end");
+          press = null;
+        };
+        $("circle").addEventListener("pointercancel", cancelPress);
+        $("circle").addEventListener("lostpointercapture", () => {
+          // pointerup fires first when the press ends normally.
+          setTimeout(cancelPress, 0);
         });
         $("circle").addEventListener("contextmenu", (event) => {
           event.preventDefault();
