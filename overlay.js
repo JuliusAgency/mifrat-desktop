@@ -56,6 +56,8 @@ const STRINGS = {
     callEnded: "The call ended",
     stopTranscribing: "Stop transcribing and sum it up?",
     keepGoing: "Keep going",
+    openChat: "Open in chat",
+    juliusAnswer: "Julius",
     hideBubble: "Hide the floating button",
     showBubble: "Show the floating button",
     detectCalls: "Offer to transcribe calls",
@@ -80,6 +82,8 @@ const STRINGS = {
     callEnded: "השיחה הסתיימה",
     stopTranscribing: "לסיים את התמלול ולסכם?",
     keepGoing: "להמשיך",
+    openChat: "לפתוח בצ׳אט",
+    juliusAnswer: "Julius",
     hideBubble: "להסתיר את הכפתור הצף",
     showBubble: "להציג את הכפתור הצף",
     detectCalls: "להציע לתמלל שיחות",
@@ -103,6 +107,8 @@ const STRINGS = {
     callEnded: "Звонок закончился",
     stopTranscribing: "Остановить расшифровку и подвести итоги?",
     keepGoing: "Продолжить",
+    openChat: "Открыть в чате",
+    juliusAnswer: "Julius",
     hideBubble: "Скрыть плавающую кнопку",
     showBubble: "Показать плавающую кнопку",
     detectCalls: "Предлагать расшифровку звонков",
@@ -126,6 +132,8 @@ const STRINGS = {
     callEnded: "انتهت المكالمة",
     stopTranscribing: "إيقاف التفريغ وتلخيصه؟",
     keepGoing: "متابعة",
+    openChat: "فتح في المحادثة",
+    juliusAnswer: "Julius",
     hideBubble: "إخفاء الزر العائم",
     showBubble: "إظهار الزر العائم",
     detectCalls: "اقتراح تفريغ المكالمات",
@@ -149,6 +157,8 @@ const STRINGS = {
     callEnded: "कॉल ख़त्म हो गई",
     stopTranscribing: "ट्रांसक्रिप्शन रोककर सार बनाएँ?",
     keepGoing: "जारी रखें",
+    openChat: "चैट में खोलें",
+    juliusAnswer: "Julius",
     hideBubble: "फ़्लोटिंग बटन छिपाएँ",
     showBubble: "फ़्लोटिंग बटन दिखाएँ",
     detectCalls: "कॉल ट्रांसक्राइब करने का सुझाव दें",
@@ -449,9 +459,24 @@ function createOverlay(deps) {
 
   // ---- Quick chat ---------------------------------------------------------
 
-  function openChat() {
+  /** The quick chat's address; `path` may carry a project and a question. */
+  function chatUrl(material, path) {
+    const params = new URLSearchParams({ material });
+    try {
+      const asked = new URL(String(path || ""), deps.origin).searchParams;
+      for (const key of ["id", "new", "ask"])
+        if (asked.get(key)) params.set(key, String(asked.get(key)).slice(0, 500));
+    } catch {
+      /* no path: the chat as it was */
+    }
+    return `${deps.origin}/QuickChat?${params}`;
+  }
+
+  /** @param {string} [path] a chat to open on (Julius's answer card) */
+  function openChat(path) {
     closePanel();
     if (chat && !chat.isDestroyed()) {
+      if (path) chat.loadURL(chatUrl(chatMaterial(), path));
       chat.show();
       chat.focus();
       return;
@@ -525,7 +550,7 @@ function createOverlay(deps) {
     chat.on("closed", () => {
       chat = null;
     });
-    chat.loadURL(`${deps.origin}/QuickChat?material=${material}`);
+    chat.loadURL(chatUrl(material, path));
   }
 
   /** The quick chat page's close button hides the window (it keeps its chat). */
@@ -564,9 +589,14 @@ function createOverlay(deps) {
       note.on("click", () => acceptSuggestion());
       note.show();
     }
+    // An answer card fades after 20 s if untouched: a late answer is noise.
     suggestionTimer = setTimeout(
       clearSuggestion,
-      offer.kind === "calendar" ? 120_000 : 45_000,
+      offer.kind === "calendar"
+        ? 120_000
+        : offer.kind === "answer"
+          ? 20_000
+          : 45_000,
     );
   }
 
@@ -575,6 +605,8 @@ function createOverlay(deps) {
     clearSuggestion();
     if (!offer) return;
     if (offer.kind === "call-ended") deps.command("meeting-stop", { show: true });
+    // Julius's answer: the quick chat opens on it, the question asked.
+    else if (offer.kind === "answer") openChat(offer.path);
     else if (offer.path) {
       deps.showMain();
       deps.openPath(offer.path);
@@ -623,6 +655,9 @@ function createOverlay(deps) {
         acceptSuggestion();
         break;
       case "dismiss":
+        // "Not now" on Julius's answer: no more cards in this meeting.
+        if (state.suggestion?.kind === "answer")
+          deps.command("assist-mute", { show: false });
         clearSuggestion();
         break;
       case "menu":

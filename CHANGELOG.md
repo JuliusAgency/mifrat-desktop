@@ -4,6 +4,12 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.9.0
+
+- **Julius in your meetings.** While you record a meeting, Julius listens for questions about the project. When the project's data answers one that nobody in the room has answered yet, a short private card appears on the floating button: the question, the answer and where it comes from. **Open in chat** opens the quick chat on that question; **Not now** stops the cards for this meeting. Cards fade after 20 seconds, and the same question is never offered twice.
+- **The chat knows the meeting.** A message you send to Julius during a meeting is answered with what was just said, and with the questions noted so far.
+- **Faster first answers.** A question in the chat gets a first answer within a moment, from the project data already loaded; Julius then checks it with its tools and completes or corrects it in the same message.
+
 ## 1.8.2
 
 - **Quit quits.** When a page had changes not saved yet (a design, a document, a draft), Quit was cancelled without a word and Mifrat stayed open, without its tray icon. Now Mifrat asks once: quit anyway, or cancel and keep working.

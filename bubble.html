@@ -215,6 +215,13 @@
         background: var(--surface);
         box-shadow: var(--shadow);
       }
+      /* Julius's answer in a meeting: Mifrat violet, not the recording red. */
+      .card.answer .primary {
+        background: #7c3aed;
+      }
+      .card.answer .primary:hover {
+        background: #6d28d9;
+      }
       .card h3 {
         margin: 0;
         font-size: 13px;
@@ -402,11 +409,14 @@
           $("cardAccept").textContent =
             suggestion.kind === "call-ended"
               ? t.stop
-              : suggestion.kind === "meeting-saved"
-                ? t.openMifrat
-                : t.start;
+              : suggestion.kind === "answer"
+                ? t.openChat || t.askJulius
+                : suggestion.kind === "meeting-saved"
+                  ? t.openMifrat
+                  : t.start;
           $("cardDismiss").textContent =
             suggestion.kind === "call-ended" ? t.keepGoing : t.notNow;
+          $("card").classList.toggle("answer", suggestion.kind === "answer");
         }
 
         // Tray panel

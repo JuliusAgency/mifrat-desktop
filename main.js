@@ -529,9 +529,17 @@ function setupBridge() {
   // A meeting reminder (the floating button offers to transcribe it), or a
   // meeting just saved (it offers to open it).
   ipcMain.on("mifrat:suggest-meeting", (event, offer) => {
-    if (!trusted(event) || !overlay || recording) return;
+    if (!trusted(event) || !overlay) return;
+    // Julius's answer during the meeting (the page's liveAssist); every
+    // other offer waits until no meeting is being recorded.
+    const answer = offer?.kind === "answer";
+    if (recording && !answer) return;
     overlay.suggest({
-      kind: offer?.kind === "meeting-saved" ? "meeting-saved" : "calendar",
+      kind: answer
+        ? "answer"
+        : offer?.kind === "meeting-saved"
+          ? "meeting-saved"
+          : "calendar",
       title: String(offer?.title || ""),
       detail: String(offer?.detail || ""),
       path: sitePath(offer?.path) || undefined,
