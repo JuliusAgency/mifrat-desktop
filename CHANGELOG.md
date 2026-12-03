@@ -4,6 +4,10 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.9.2
+
+- **Grey, not purple.** Julius's answer card on the floating button, the offline page and the unread dot on the taskbar are now ink grey, like the rest of Mifrat.
+
 ## 1.9.1
 
 - **The floating button stays still.** It no longer jumps and flickers when you point at it: the button keeps its place, and its actions open beside it.

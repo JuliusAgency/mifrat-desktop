@@ -362,13 +362,15 @@ function dot() {
   const pixels = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
-      const inside = (x - 7.5) ** 2 + (y - 7.5) ** 2 <= 49;
+      const d = (x - 7.5) ** 2 + (y - 7.5) ** 2;
       const i = (y * size + x) * 4;
-      // BGRA: Mifrat violet #7c3aed.
-      pixels[i] = 0xed;
-      pixels[i + 1] = 0x3a;
-      pixels[i + 2] = 0x7c;
-      pixels[i + 3] = inside ? 255 : 0;
+      // BGRA: an ink dot (#1d1d1f) with a white rim, so it reads on light
+      // and dark taskbars alike. Mifrat is monochrome; no brand colour.
+      const ink = d <= 30;
+      pixels[i] = ink ? 0x1f : 0xff;
+      pixels[i + 1] = ink ? 0x1d : 0xff;
+      pixels[i + 2] = ink ? 0x1d : 0xff;
+      pixels[i + 3] = d <= 49 ? 255 : 0;
     }
   overlayDot = nativeImage.createFromBitmap(pixels, { width: size, height: size });
   return overlayDot;
