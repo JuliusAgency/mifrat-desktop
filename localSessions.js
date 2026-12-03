@@ -9,7 +9,7 @@
 // dialog), and the page supplies text only: never a command, a path or a flag.
 // Sessions and their steps stay on this computer (userData/local-sessions).
 const { app } = require("electron");
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -116,6 +116,31 @@ function launch(file, args, cwd) {
     windowsHide: true,
     stdio: ["pipe", "pipe", "pipe"],
   });
+}
+
+/**
+ * Ends a session's process and everything it started. On Windows a .cmd
+ * shim runs under cmd.exe, and killing cmd.exe left Claude Code (and its
+ * tools) running after Mifrat quit: taskkill /T ends the whole tree.
+ * `wait`: at quit, finish before the app exits.
+ */
+function killTree(proc, wait = false) {
+  if (!proc || proc.exitCode !== null) return;
+  if (process.platform === "win32" && proc.pid) {
+    const args = ["/pid", String(proc.pid), "/T", "/F"];
+    try {
+      if (wait) spawnSync("taskkill", args, { windowsHide: true, timeout: 3000 });
+      else spawn("taskkill", args, { windowsHide: true, stdio: "ignore" });
+      return;
+    } catch {
+      /* fall back to the process itself */
+    }
+  }
+  try {
+    proc.kill();
+  } catch {
+    /* gone already */
+  }
 }
 
 function lines(stream, onLine) {
@@ -695,7 +720,7 @@ function createLocalSessions({ emit, folderFor, pickFolder }) {
     if (!session) return { ok: false };
     if (session.proc) {
       session.record.status = "stopped";
-      session.proc.kill();
+      killTree(session.proc);
     }
     return { ok: true };
   }
@@ -705,7 +730,7 @@ function createLocalSessions({ emit, folderFor, pickFolder }) {
     if (!session) return { ok: false };
     sessions.delete(String(id));
     clearTimeout(timers.get(String(id)));
-    if (session.proc) session.proc.kill();
+    if (session.proc) killTree(session.proc);
     try {
       fs.rmSync(fileOf(String(id)), { force: true });
     } catch {
@@ -715,7 +740,7 @@ function createLocalSessions({ emit, folderFor, pickFolder }) {
   }
 
   function shutdown() {
-    for (const session of sessions.values()) session.proc?.kill();
+    for (const session of sessions.values()) killTree(session.proc, true);
   }
 
   /** The path of a folder picked earlier, if it still exists. */

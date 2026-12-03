@@ -4,6 +4,12 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.8.2
+
+- **Quit quits.** When a page had changes not saved yet (a design, a document, a draft), Quit was cancelled without a word and Mifrat stayed open, without its tray icon. Now Mifrat asks once: quit anyway, or cancel and keep working.
+- **Claude Code and Codex stop with Mifrat.** Quitting, closing or deleting one of their chats now ends everything it started on Windows, not only its first process.
+- **Mac: the floating button opens only the quick chat.** The quick chat no longer brings Mifrat's main window to the front with it. Cmd+C, Cmd+V, Cmd+X, Cmd+A and Cmd+Z work in it as before.
+
 ## 1.8.1
 
 - **Updates arrive again.** Versions 1.7.0 and 1.8.0 went live without their installers, so the app could not update to them. This version, and every one after it, is published only with its installers.

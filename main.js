@@ -72,6 +72,8 @@ let awakeId = -1;
 let systemAudioArmedUntil = 0;
 /** Quitting for real (the menu, the tray, an update): closing no longer hides. */
 let quitting = false;
+/** The answer to "Some changes are not saved yet", for the quit in progress. */
+let unsavedAnswer = null;
 /** @type {ReturnType<typeof createOverlay> | null} */
 let overlay = null;
 /** Claude Code / Codex sessions run from the Local work page (localSessions.js). */
@@ -262,6 +264,35 @@ function createWindow() {
 
 /** What a Mifrat window may open: mifrat.com stays, the rest goes outside. */
 function guardContents(contents) {
+  // A page with unsaved changes (a design, a document, a draft) answers
+  // "beforeunload". Electron then cancels the quit without a word, and
+  // Mifrat stayed open. Quitting asks once instead.
+  contents.on("will-prevent-unload", (event) => {
+    if (!quitting) return;
+    if (unsavedAnswer === null) {
+      const owner = BrowserWindow.fromWebContents(contents);
+      const options = {
+        type: "warning",
+        buttons: ["Quit anyway", "Cancel"],
+        defaultId: 0,
+        cancelId: 1,
+        message: "Some changes are not saved yet",
+        detail: "Quit Mifrat anyway? Changes not saved yet will be lost.",
+      };
+      const choice =
+        owner && owner.isVisible()
+          ? dialog.showMessageBoxSync(owner, options)
+          : dialog.showMessageBoxSync(options);
+      unsavedAnswer = choice === 0;
+      // Asked once per quit; every other window gets the same answer.
+      setTimeout(() => {
+        unsavedAnswer = null;
+      }, 2000);
+      if (!unsavedAnswer) quitting = false;
+    }
+    if (unsavedAnswer) event.preventDefault();
+  });
+
   contents.on("will-navigate", (event, url) => {
     if (isMifrat(url) || isInApp(url)) return;
     event.preventDefault();
@@ -766,6 +797,11 @@ app.whenReady().then(() => {
   const stopCalls = watchCalls(onCalls);
   app.once("will-quit", stopCalls);
   app.once("will-quit", () => localSessions?.shutdown());
+  app.once("will-quit", () => {
+    overlay?.destroy();
+    // Nothing may keep Mifrat running once it is quitting.
+    setTimeout(() => app.exit(0), 4000).unref();
+  });
   win.once("ready-to-show", () => setTimeout(setupUpdates, 3000));
   // The Dock icon (or a second launch) brings the window back.
   app.on("activate", showWindow);
@@ -790,7 +826,8 @@ app.on("before-quit", (event) => {
     setRecording(false);
   }
   quitting = true;
-  overlay?.destroy();
+  // The tray goes at "will-quit": a quit cancelled on the way (unsaved
+  // changes) keeps it, so Mifrat can still be quit from there.
 });
 
 app.on("window-all-closed", () => {

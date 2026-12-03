@@ -488,6 +488,10 @@ function createOverlay(deps) {
       alwaysOnTop: true,
       autoHideMenuBar: true,
       show: false,
+      // Mac: a panel takes the keyboard without activating Mifrat. Activating
+      // the app brought Mifrat's main window to the front with the chat, so
+      // every click on the floating button looked like it opened Mifrat.
+      ...(process.platform === "darwin" ? { type: "panel" } : {}),
       webPreferences: {
         preload: deps.preload,
         contextIsolation: true,
@@ -497,6 +501,26 @@ function createOverlay(deps) {
       },
     });
     deps.guardContents(chat.webContents);
+    // The app is not active while the panel has the keyboard, so the menu's
+    // Cmd+C / Cmd+V may not reach it: the chat handles them itself.
+    if (process.platform === "darwin")
+      chat.webContents.on("before-input-event", (event, input) => {
+        if (input.type !== "keyDown" || !input.meta || input.alt || input.control)
+          return;
+        const contents = chat?.webContents;
+        if (!contents) return;
+        const key = String(input.key || "").toLowerCase();
+        const action = {
+          c: () => contents.copy(),
+          v: () => contents.paste(),
+          x: () => contents.cut(),
+          a: () => contents.selectAll(),
+          z: () => (input.shift ? contents.redo() : contents.undo()),
+        }[key];
+        if (!action) return;
+        event.preventDefault();
+        action();
+      });
     chat.once("ready-to-show", () => chat?.show());
     chat.on("closed", () => {
       chat = null;
