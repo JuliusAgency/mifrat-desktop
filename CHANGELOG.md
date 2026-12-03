@@ -4,6 +4,13 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.9.1
+
+- **The floating button stays still.** It no longer jumps and flickers when you point at it: the button keeps its place, and its actions open beside it.
+- **Clicks stay on the button.** A click on the floating button shows its actions (Transcribe, Ask Julius, Open Mifrat) and a click on the live transcript opens the last few lines right there. Nothing opens Mifrat unless you press **Open Mifrat**.
+- **No more doubles.** While Mifrat's own window is in front, the floating button steps aside; it comes back as soon as you switch to another app.
+- **A meeting keeps going.** Transcribe starts in the background without opening Mifrat. If Mifrat reloads during a meeting (an update, a crash), the same meeting continues on its own with its transcript and clock, instead of offering to start a new one.
+
 ## 1.9.0
 
 - **Julius in your meetings.** While you record a meeting, Julius listens for questions about the project. When the project's data answers one that nobody in the room has answered yet, a short private card appears on the floating button: the question, the answer and where it comes from. **Open in chat** opens the quick chat on that question; **Not now** stops the cards for this meeting. Cards fade after 20 seconds, and the same question is never offered twice.

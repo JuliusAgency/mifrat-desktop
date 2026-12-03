@@ -67,6 +67,13 @@ let win = null;
 let pendingLink = null;
 /** A meeting is being recorded (the page says so through the bridge). */
 let recording = false;
+/**
+ * The page's meeting control is up (it said so through the bridge): a
+ * command can reach it. Until then a command waits here.
+ */
+let pageReady = false;
+/** @type {null | { command: string, timer: NodeJS.Timeout }} */
+let pendingCommand = null;
 let awakeId = -1;
 /** Until when the next screen-capture request may take the computer's sound. */
 let systemAudioArmedUntil = 0;
@@ -128,7 +135,7 @@ const sitePath = (value) =>
     : "";
 
 function showWindow() {
-  if (!win) return createWindow();
+  if (!win) return createWindow({ show: true });
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -198,7 +205,9 @@ app.on("open-url", (event, link) => {
 
 // ---- Window ------------------------------------------------------------------
 
-function createWindow() {
+/** @param {{ show?: boolean }} [options] */
+function createWindow({ show = true } = {}) {
+  pageReady = false;
   win = new BrowserWindow({
     width: 1360,
     height: 880,
@@ -222,14 +231,16 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
-  win.once("ready-to-show", () => win.show());
+  if (show) win.once("ready-to-show", () => win?.show());
+  // Mifrat in front has its own meeting control and chat: the floating button
+  // steps aside (it covered the page and showed the meeting twice) and comes
+  // back when another app is in front.
   win.on("focus", () => {
     win?.flashFrame(false);
-    overlay?.raise();
+    overlay?.setMainActive(true);
   });
-  // The floating button stays visible over Mifrat's own window too.
-  for (const shown of ["show", "restore", "maximize"])
-    win.on(shown, () => setTimeout(() => overlay?.raise(), 50));
+  for (const away of ["blur", "hide", "minimize"])
+    win.on(away, () => overlay?.setMainActive(false));
   // Closing the window hides it: Mifrat keeps running by the clock (the
   // floating button, reminders, call offers, a meeting being recorded).
   // Quit from the tray menu or the app menu.
@@ -246,6 +257,10 @@ function createWindow() {
   const contents = win.webContents;
 
   guardContents(contents);
+  // A reload or a new page: the meeting control is not up until it says so.
+  contents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) pageReady = false;
+  });
 
   // No connection and nothing cached by the web app's service worker: a local
   // page that comes back by itself once the connection does.
@@ -378,13 +393,38 @@ function setRecording(on) {
  * capturing the computer's sound needs one.
  */
 function sendCommand(command, { show = true } = {}) {
-  if (!win) createWindow();
-  if (!isMifrat(win.webContents.getURL())) {
+  if (!win) createWindow({ show });
+  else if (show) showWindow();
+  const contents = win.webContents;
+  const loading = contents.isLoading() || !contents.getURL();
+  // The offline page or a site outside Mifrat: only the window can help.
+  if (!loading && !isMifrat(contents.getURL())) {
     showWindow();
     return;
   }
-  if (show) showWindow();
-  win.webContents
+  if (pageReady) {
+    dispatchCommand(command);
+    return;
+  }
+  // The page is still coming up: the command waits for its meeting control.
+  // A page that never brings one up (signed out) gets the window, so the
+  // person sees why nothing started.
+  if (pendingCommand) clearTimeout(pendingCommand.timer);
+  pendingCommand = {
+    command,
+    timer: setTimeout(() => {
+      const waiting = pendingCommand;
+      pendingCommand = null;
+      if (!waiting) return;
+      dispatchCommand(waiting.command);
+      showWindow();
+    }, 15_000),
+  };
+}
+
+/** Runs a command in the page, as a user gesture (the computer's sound needs one). */
+function dispatchCommand(command) {
+  win?.webContents
     .executeJavaScript(
       `window.dispatchEvent(new CustomEvent("mifrat-desktop-command", { detail: ${JSON.stringify(command)} }))`,
       true,
@@ -511,6 +551,19 @@ function setupBridge() {
     if (trusted(event)) setRecording(on);
   });
 
+  // The page's meeting control is up: a command kept while it loaded goes
+  // now; a meeting that was being recorded when the page reloaded goes on.
+  ipcMain.on("mifrat:meeting-mounted", (event) => {
+    if (!trusted(event)) return;
+    pageReady = true;
+    const waiting = pendingCommand;
+    pendingCommand = null;
+    if (waiting) {
+      clearTimeout(waiting.timer);
+      dispatchCommand(waiting.command);
+    } else if (recording) dispatchCommand("meeting-continue");
+  });
+
   // The meeting's phase, clock and latest words, for the floating button.
   ipcMain.on("mifrat:meeting-state", (event, update) => {
     if (!trusted(event) || !overlay) return;
@@ -519,7 +572,7 @@ function setupBridge() {
       {
         phase,
         seconds: Math.max(0, Math.floor(Number(update?.seconds) || 0)),
-        line: String(update?.line || "").slice(-200),
+        line: String(update?.line || "").slice(-240),
         hasSystemAudio: !!update?.hasSystemAudio,
       },
       String(update?.lang || "").slice(0, 5),

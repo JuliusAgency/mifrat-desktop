@@ -18,7 +18,20 @@ contextBridge.exposeInMainWorld("bubble", {
   action: (name) => {
     if (ACTIONS.has(name)) ipcRenderer.send("bubble:action", name);
   },
-  hover: (over) => ipcRenderer.send("bubble:hover", !!over),
+  /** The parts that take the pointer, in window coordinates. */
+  rects: (rects) =>
+    ipcRenderer.send(
+      "bubble:rects",
+      (Array.isArray(rects) ? rects : []).slice(0, 8).map((r) => ({
+        x: Number(r?.x) || 0,
+        y: Number(r?.y) || 0,
+        width: Number(r?.width) || 0,
+        height: Number(r?.height) || 0,
+      })),
+    ),
+  /** The pointer came onto (true) or left (false) those parts. */
+  onPointer: (listener) =>
+    ipcRenderer.on("bubble:pointer", (_event, over) => listener(!!over)),
   drag: (phase) => ipcRenderer.send("bubble:drag", phase === "start" ? "start" : "end"),
   onState: (listener) =>
     ipcRenderer.on("bubble:state", (_event, state) => listener(state)),

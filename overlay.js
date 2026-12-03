@@ -35,7 +35,9 @@ function chatMaterial() {
 }
 
 const BUBBLE_W = 460;
-const BUBBLE_H = 220;
+// Tall enough for a card above the button and the actions below it, so the
+// button itself never moves when they come and go.
+const BUBBLE_H = 300;
 const PANEL_W = 300;
 const PANEL_H = 214;
 const EDGE = 8;
@@ -228,6 +230,12 @@ function createOverlay(deps) {
   let panelWatch = null;
   let drag = null;
   let dragEndedAt = 0;
+  /** Mifrat's own window is in front: the floating button steps aside. */
+  let mainActive = false;
+  /** The floating button's visible parts (window coordinates), from the page. */
+  let hotRects = [];
+  let pointerOver = false;
+  let pointerWatch = null;
 
   const icon = path.join(__dirname, "build", "icon.png");
 
@@ -299,8 +307,10 @@ function createOverlay(deps) {
   }
 
   function showBubble() {
+    if (mainActive) return;
     if (bubble && !bubble.isDestroyed()) {
-      bubble.showInactive();
+      if (!bubble.isVisible()) bubble.showInactive();
+      watchPointer();
       return;
     }
     bubble = overlayWindow({
@@ -317,15 +327,53 @@ function createOverlay(deps) {
       query: { mode: "bubble" },
     });
     bubble.webContents.on("did-finish-load", push);
-    bubble.once("ready-to-show", () => bubble?.showInactive());
+    bubble.once("ready-to-show", () => {
+      if (!mainActive) bubble?.showInactive();
+    });
     bubble.on("closed", () => {
       bubble = null;
+      stopPointerWatch();
     });
+    watchPointer();
   }
 
   function hideBubble() {
+    stopPointerWatch();
     bubble?.destroy();
     bubble = null;
+  }
+
+  /**
+   * Where the pointer is, from here rather than the page's mouseenter and
+   * mouseleave: switching the window between "takes the pointer" and "lets it
+   * through" fires those events again, and the button flickered open and shut.
+   * The window takes the pointer only over the parts the page reports.
+   */
+  function watchPointer() {
+    if (pointerWatch) return;
+    pointerWatch = setInterval(() => {
+      if (!bubble || bubble.isDestroyed() || !bubble.isVisible()) return;
+      const point = screen.getCursorScreenPoint();
+      const b = bubble.getBounds();
+      const x = point.x - b.x;
+      const y = point.y - b.y;
+      const over =
+        !!drag ||
+        hotRects.some(
+          (r) =>
+            x >= r.x - 2 && x <= r.x + r.width + 2 && y >= r.y - 2 && y <= r.y + r.height + 2,
+        );
+      if (over === pointerOver) return;
+      pointerOver = over;
+      bubble.setIgnoreMouseEvents(!over, { forward: true });
+      bubble.webContents.send("bubble:pointer", over);
+    }, 40);
+  }
+
+  function stopPointerWatch() {
+    clearInterval(pointerWatch);
+    pointerWatch = null;
+    pointerOver = false;
   }
 
   function setBubbleEnabled(on) {
@@ -638,6 +686,8 @@ function createOverlay(deps) {
         deps.showMain();
         break;
       case "transcript":
+        // The tray panel's line: Mifrat's Meetings page, asked for there.
+        // (The floating button's line opens its own longer view instead.)
         closePanel();
         deps.showMain();
         deps.openPath("/Meetings");
@@ -674,12 +724,19 @@ function createOverlay(deps) {
     }
   });
 
-  // Only the buttons take the pointer; the rest of the window lets it through.
-  ipcMain.on("bubble:hover", (event, over) => {
-    if (!bubble || event.sender !== bubble.webContents) return;
-    // While dragging, the button keeps the pointer so the release lands on it.
-    if (drag && !over) return;
-    bubble.setIgnoreMouseEvents(!over, { forward: true });
+  // The parts of the floating button that take the pointer (watchPointer).
+  ipcMain.on("bubble:rects", (event, rects) => {
+    if (!bubble || event.sender !== bubble.webContents || !Array.isArray(rects))
+      return;
+    hotRects = rects
+      .slice(0, 8)
+      .map((r) => ({
+        x: Number(r?.x) || 0,
+        y: Number(r?.y) || 0,
+        width: Math.max(0, Number(r?.width) || 0),
+        height: Math.max(0, Number(r?.height) || 0),
+      }))
+      .filter((r) => r.width && r.height);
   });
 
   // Dragging the button up or down the edge (or to the other side).
@@ -721,17 +778,35 @@ function createOverlay(deps) {
   screen.on("display-removed", () => bubble?.setBounds(bubbleBounds()));
 
   /**
-   * Back on top: on Windows a window brought forward (Mifrat's own, opened
-   * from the tray) can cover the floating button, topmost or not.
+   * Mifrat's own window came to the front (true) or went behind another app,
+   * was hidden or minimized (false). In front it has the meeting control and
+   * the chat itself, so the floating button hides rather than cover the page
+   * and show the meeting twice; it comes back, on top, once Mifrat is not.
+   * @param {boolean} active
    */
-  function raise() {
-    if (!bubble || bubble.isDestroyed() || !bubble.isVisible()) return;
-    bubble.setAlwaysOnTop(true, "floating");
-    bubble.moveTop();
+  function setMainActive(active) {
+    if (mainActive === !!active) return;
+    mainActive = !!active;
+    if (mainActive) {
+      stopPointerWatch();
+      if (bubble && !bubble.isDestroyed()) bubble.hide();
+      return;
+    }
+    if (!settings.bubble) return;
+    // After the other window has taken the front, so the button stays above it.
+    setTimeout(() => {
+      if (mainActive) return;
+      showBubble();
+      if (bubble && !bubble.isDestroyed()) {
+        bubble.setAlwaysOnTop(true, "floating");
+        bubble.moveTop();
+      }
+      push();
+    }, 120);
   }
 
   return {
-    raise,
+    setMainActive,
     start() {
       setupTray();
       if (settings.bubble) showBubble();

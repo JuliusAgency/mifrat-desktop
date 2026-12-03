@@ -68,25 +68,40 @@
       }
 
       /* ---- Floating button ---- */
+      /* The round button has a fixed place in the window (its middle); the
+         card goes above it and the caption and actions beside and below it,
+         so nothing that comes or goes ever moves the button. (Centring them
+         all together moved the button out from under the pointer, which
+         closed the actions, which moved it back: the jiggle.) */
       .dock {
         position: absolute;
-        top: 50%;
-        transform: translateY(-50%);
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        right: 4px;
-        flex-direction: row-reverse;
+        inset: 0;
       }
-      body.left .dock {
+      .circle {
+        position: absolute;
+        top: calc(50% - 19px);
+        right: 6px;
+      }
+      body.left .circle {
         right: auto;
-        left: 4px;
-        flex-direction: row;
+        left: 6px;
+      }
+      .above,
+      .stack {
+        position: absolute;
+        right: 52px;
+      }
+      body.left .above,
+      body.left .stack {
+        right: auto;
+        left: 52px;
+      }
+      .above {
+        bottom: calc(50% + 26px);
       }
       /* Smaller, and glass rather than a white disc (owner, 2026-12-02):
          a translucent tint with a light rim, over the screen behind it. */
       .circle {
-        position: relative;
         width: 38px;
         height: 38px;
         border-radius: 50%;
@@ -138,6 +153,7 @@
         }
       }
       .stack {
+        top: calc(50% - 18px);
         display: flex;
         flex-direction: column;
         gap: 8px;
@@ -207,6 +223,21 @@
         white-space: nowrap;
         color: var(--soft);
         unicode-bidi: plaintext;
+      }
+      .caption.open {
+        align-items: flex-start;
+        width: 380px;
+      }
+      .caption.open .dot {
+        margin-top: 5px;
+      }
+      .caption.open .line {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 5;
+        -webkit-box-orient: vertical;
+        color: var(--ink);
+        line-height: 1.4;
       }
       .card {
         width: 300px;
@@ -309,7 +340,7 @@
       <div class="circle" id="circle" title="Mifrat">
         <img src="build/icon.png" alt="" />
       </div>
-      <div class="stack" id="stack">
+      <div class="above">
         <div class="card hidden" id="card">
           <h3 id="cardTitle"></h3>
           <p id="cardDetail"></p>
@@ -318,6 +349,8 @@
             <button id="cardDismiss"></button>
           </div>
         </div>
+      </div>
+      <div class="stack" id="stack">
         <div class="caption hidden" id="caption">
           <span class="dot"></span>
           <span class="clock" id="clock">00:00</span>
@@ -358,7 +391,12 @@
       document.body.classList.add(mode);
       const $ = (id) => document.getElementById(id);
       let current = null;
+      /** The pointer is on the button's parts (overlay.js watches it). */
       let hovering = false;
+      /** The actions opened with a click: they stay while the pointer is near. */
+      let pinned = false;
+      /** The caption opened to the last few lines. */
+      let expanded = false;
       let collapseTimer = null;
 
       const clock = (sec) => {
@@ -382,7 +420,7 @@
           return "…" + (space > 0 && space < 20 ? cut.slice(space + 1) : cut);
         };
         const line = meeting.line
-          ? tail(meeting.line, mode === "panel" ? 90 : 60)
+          ? tail(meeting.line, mode === "panel" ? 90 : expanded ? 240 : 60)
           : meeting.phase === "paused"
             ? t.paused
             : t.listening;
@@ -392,9 +430,10 @@
         $("circle").classList.toggle("paused", meeting.phase === "paused");
         $("caption").classList.toggle("hidden", !live);
         $("caption").classList.toggle("paused", meeting.phase === "paused");
+        $("caption").classList.toggle("open", live && expanded);
         $("clock").textContent = clock(meeting.seconds || 0);
         $("line").textContent = line;
-        $("pill").classList.toggle("hidden", !hovering);
+        $("pill").classList.toggle("hidden", !(hovering || pinned));
         $("meetingBtn").classList.toggle("rec", live);
         $("micIcon").classList.toggle("hidden", live);
         $("stopIcon").classList.toggle("hidden", !live);
@@ -429,35 +468,59 @@
         $("sheetOpen").textContent = t.openMifrat;
       }
 
+      // The parts that take the pointer, for overlay.js (the rest of the
+      // window lets clicks through to the app below).
+      let reported = "";
+      function reportRects() {
+        if (mode !== "bubble") return;
+        const rects = ["circle", "card", "caption", "pill"]
+          .map((id) => $(id))
+          .filter((node) => !node.classList.contains("hidden"))
+          .map((node) => {
+            const r = node.getBoundingClientRect();
+            return { x: r.x, y: r.y, width: r.width, height: r.height };
+          });
+        const key = JSON.stringify(rects);
+        if (key === reported) return;
+        reported = key;
+        window.bubble.rects(rects);
+      }
+
+      const draw = () => {
+        render();
+        requestAnimationFrame(reportRects);
+      };
+
       window.bubble.onState((state) => {
         current = state;
-        render();
+        if (!["recording", "paused"].includes(state.meeting?.phase)) expanded = false;
+        draw();
       });
 
-      // Only the visible parts take the pointer (the window lets the rest
-      // through); hovering the button opens its actions.
+      // Pointing at the button opens its actions; they close a moment after
+      // the pointer leaves (a click on the button keeps them a little longer).
       if (mode === "bubble") {
-        const interactive = [$("circle"), $("stack")];
-        for (const node of interactive) {
-          node.addEventListener("mouseenter", () => {
-            clearTimeout(collapseTimer);
-            window.bubble.hover(true);
+        window.bubble.onPointer((over) => {
+          clearTimeout(collapseTimer);
+          if (over) {
             if (!hovering) {
               hovering = true;
-              render();
+              draw();
             }
-          });
-          node.addEventListener("mouseleave", () => {
-            window.bubble.hover(false);
-            clearTimeout(collapseTimer);
-            collapseTimer = setTimeout(() => {
+            return;
+          }
+          collapseTimer = setTimeout(
+            () => {
               hovering = false;
-              render();
-            }, 500);
-          });
-        }
+              pinned = false;
+              draw();
+            },
+            pinned ? 2500 : 600,
+          );
+        });
 
-        // Drag the circle to move the button; a click opens Mifrat.
+        // Drag the circle to move the button; a click shows its actions
+        // (Transcribe, Ask Julius, Open Mifrat): nothing opens by itself.
         let press = null;
         $("circle").addEventListener("pointerdown", (event) => {
           if (event.button !== 0) return;
@@ -473,13 +536,16 @@
         });
         // A press that travelled is a drag even when no move event came
         // through (the window moves under the pointer); only a still press
-        // opens the quick chat.
+        // is a click.
         $("circle").addEventListener("pointerup", (event) => {
           if (!press) return;
           const travelled =
             Math.abs(event.screenX - press.x) + Math.abs(event.screenY - press.y) > 4;
           if (press.dragging) window.bubble.drag("end");
-          else if (!travelled) window.bubble.action("toggle-chat");
+          else if (!travelled) {
+            pinned = !pinned;
+            draw();
+          }
           press = null;
         });
         const cancelPress = () => {
@@ -497,10 +563,19 @@
         });
       }
 
-      $("meetingBtn").onclick = () => window.bubble.action("toggle-meeting");
-      $("chatBtn").onclick = () => window.bubble.action("chat");
-      $("openBtn").onclick = () => window.bubble.action("open");
-      $("caption").onclick = () => window.bubble.action("transcript");
+      const act = (name) => () => {
+        pinned = false;
+        window.bubble.action(name);
+        draw();
+      };
+      $("meetingBtn").onclick = act("toggle-meeting");
+      $("chatBtn").onclick = act("chat");
+      $("openBtn").onclick = act("open");
+      // The live line opens to the last few lines, here (not in Mifrat).
+      $("caption").onclick = () => {
+        expanded = !expanded;
+        draw();
+      };
       $("cardAccept").onclick = () => window.bubble.action("accept");
       $("cardDismiss").onclick = () => window.bubble.action("dismiss");
       $("sheetMeeting").onclick = () => window.bubble.action("toggle-meeting");

@@ -59,6 +59,12 @@ if (TRUSTED.has(location.origin)) {
     /** While true, the computer does not sleep and closing the app asks first. */
     setRecording: (on) => ipcRenderer.send("mifrat:recording", !!on),
     /**
+     * The page's meeting control is ready (1.9.1): the app sends a command it
+     * kept while the page loaded, or asks it to continue a meeting that was
+     * being recorded when the page reloaded.
+     */
+    meetingMounted: () => ipcRenderer.send("mifrat:meeting-mounted"),
+    /**
      * The meeting's phase, clock and latest words, for the floating button
      * and the tray panel (1.3.0).
      */
