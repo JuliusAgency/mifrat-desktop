@@ -30,6 +30,7 @@ module.exports = {
     "localSessions.js",
     "systemAudio.js",
     "overlay.js",
+    "updates.js",
     "callWatch.js",
     "bubble.html",
     "bubblePreload.js",

@@ -48,6 +48,7 @@ const STRINGS = {
     stop: "Stop",
     askJulius: "Ask Julius",
     openMifrat: "Open Mifrat",
+    restartToUpdate: "Restart to update ({version})",
     listening: "Listening…",
     paused: "Paused",
     usingMic: "{app} is using the microphone",
@@ -74,6 +75,7 @@ const STRINGS = {
     stop: "סיום",
     askJulius: "לשאול את Julius",
     openMifrat: "לפתוח את Mifrat",
+    restartToUpdate: "להפעיל מחדש לעדכון ({version})",
     listening: "מקשיב…",
     paused: "מושהה",
     usingMic: "{app} משתמש במיקרופון",
@@ -99,6 +101,7 @@ const STRINGS = {
     stop: "Стоп",
     askJulius: "Спросить Julius",
     openMifrat: "Открыть Mifrat",
+    restartToUpdate: "Перезапустить для обновления ({version})",
     listening: "Слушаю…",
     paused: "Пауза",
     usingMic: "{app} использует микрофон",
@@ -124,6 +127,7 @@ const STRINGS = {
     stop: "إيقاف",
     askJulius: "اسأل Julius",
     openMifrat: "فتح Mifrat",
+    restartToUpdate: "إعادة التشغيل للتحديث ({version})",
     listening: "أستمع…",
     paused: "متوقف مؤقتًا",
     usingMic: "{app} يستخدم الميكروفون",
@@ -149,6 +153,7 @@ const STRINGS = {
     stop: "बंद करें",
     askJulius: "Julius से पूछें",
     openMifrat: "Mifrat खोलें",
+    restartToUpdate: "अपडेट के लिए फिर से शुरू करें ({version})",
     listening: "सुन रहा है…",
     paused: "रुका हुआ",
     usingMic: "{app} माइक्रोफ़ोन इस्तेमाल कर रहा है",
@@ -216,6 +221,8 @@ function createOverlay(deps) {
     meeting: { phase: "idle", seconds: 0, line: "", hasSystemAudio: false },
     /** @type {null | { kind: string, title: string, detail: string, path?: string }} */
     suggestion: null,
+    /** A downloaded update waiting for a restart (updates.js). */
+    update: "",
   };
   let suggestionTimer = null;
 
@@ -420,6 +427,14 @@ function createOverlay(deps) {
           },
         },
         { type: "separator" },
+        ...(state.update && deps.restartToUpdate
+          ? [
+              {
+                label: s().restartToUpdate.replace("{version}", state.update),
+                click: () => deps.restartToUpdate(),
+              },
+            ]
+          : []),
         { label: s().quit, click: () => app.quit() },
       ]),
     );
@@ -831,6 +846,11 @@ function createOverlay(deps) {
           clearSuggestion();
       }
       push();
+    },
+    /** An update is downloaded: the tray offers the restart. */
+    setUpdate(version) {
+      state.update = String(version || "");
+      rebuildTrayMenu();
     },
     suggest,
     clearSuggestion,

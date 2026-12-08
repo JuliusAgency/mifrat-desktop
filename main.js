@@ -39,6 +39,7 @@ const {
   dialog,
   ipcMain,
   nativeImage,
+  powerMonitor,
   powerSaveBlocker,
   shell,
   session,
@@ -284,6 +285,14 @@ function guardContents(contents) {
   // Mifrat stayed open. Quitting asks once instead.
   contents.on("will-prevent-unload", (event) => {
     if (!quitting) return;
+    if (updateRestart) {
+      // A restart for an update never asks: the page keeps its changes
+      // and the update waits for a better moment.
+      updateRestart = false;
+      quitting = false;
+      updates?.restartCancelled();
+      return;
+    }
     if (unsavedAnswer === null) {
       const owner = BrowserWindow.fromWebContents(contents);
       const options = {
@@ -713,36 +722,104 @@ function setupPermissions() {
 }
 
 // ---- Updates -----------------------------------------------------------------
-// Windows, and a Mac build signed with a Developer ID, download and install on
-// quit. An ad-hoc signed Mac app cannot replace itself, so it only checks and
-// offers the new download. Loaded after the window shows, off the start path.
+// updates.js: checks every 2 hours, downloads in the background, installs when
+// Mifrat quits and restarts by itself when nobody is using it (no meeting, no
+// call, no local session, the computer idle). An ad-hoc signed Mac swaps its
+// own bundle from the release zip. Loaded after the window shows.
+
+/** @type {ReturnType<typeof import("./updates").createUpdates> | null} */
+let updates = null;
+/** The quit in progress is an update restart (not the person's quit). */
+let updateRestart = false;
 
 function setupUpdates() {
-  if (!app.isPackaged) return;
-  const { autoUpdater } = require("electron-updater");
-  autoUpdater.on("error", () => {
-    /* offline or no release yet: try again next launch */
+  if (!app.isPackaged || updates) return;
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const crypto = require("node:crypto");
+  const { spawn, execFile } = require("node:child_process");
+  const { createUpdates } = require("./updates");
+  updates = createUpdates({
+    app,
+    path,
+    fs,
+    os,
+    powerMonitor,
+    autoUpdater: () => require("electron-updater").autoUpdater,
+    macSigned: !!require("./package.json").mifratMacSigned,
+    releases: RELEASES,
+    download: (url, file) => downloadFile(url, file),
+    sha512: (file) =>
+      new Promise((resolve, reject) => {
+        const hash = crypto.createHash("sha512");
+        fs.createReadStream(file)
+          .on("data", (chunk) => hash.update(chunk))
+          .on("error", reject)
+          .on("end", () => resolve(hash.digest("base64")));
+      }),
+    run: (cmd, args) =>
+      new Promise((resolve, reject) =>
+        execFile(cmd, args, (error) => (error ? reject(error) : resolve())),
+      ),
+    spawnDetached: (cmd, args) =>
+      spawn(cmd, args, { detached: true, stdio: "ignore" }).unref(),
+    busy: () =>
+      recording ||
+      activeCalls.length > 0 ||
+      !!localSessions
+        ?.list()
+        .some((s) => s.status === "running" || s.status === "waiting"),
+    windowVisible: () => !!win && !win.isDestroyed() && win.isVisible(),
+    onReady: (version) => {
+      overlay?.setUpdate(version);
+      setupMenu();
+    },
+    // No way to swap the bundle (an app folder the person cannot write to):
+    // the download, as before.
+    onFallback: (info) => offerMacDownload(info),
+    beforeRestart: () => {
+      updateRestart = true;
+    },
   });
-  const { mifratMacSigned } = require("./package.json");
-  if (process.platform === "darwin" && !mifratMacSigned) {
-    autoUpdater.autoDownload = false;
-    autoUpdater.on("update-available", async (info) => {
-      const { response } = await dialog.showMessageBox({
-        type: "info",
-        buttons: ["Download", "Later"],
-        defaultId: 0,
-        message: `Mifrat ${info.version} is available`,
-        detail: "Download the new version and drag it to Applications.",
-      });
-      if (response === 0)
-        shell.openExternal(
-          `${RELEASES}/latest/download/Mifrat-mac-${process.arch}.dmg`,
-        );
+  updates.start();
+}
+
+/** Downloads a release file, following GitHub's redirect to its storage. */
+function downloadFile(url, file) {
+  const fs = require("node:fs");
+  const { net } = require("electron");
+  return new Promise((resolve, reject) => {
+    const request = net.request({ url, redirect: "follow" });
+    request.on("response", (response) => {
+      if (response.statusCode !== 200) {
+        reject(new Error(`download ${response.statusCode}`));
+        return;
+      }
+      const out = fs.createWriteStream(file);
+      response.on("data", (chunk) => out.write(chunk));
+      response.on("end", () => out.end(resolve));
+      response.on("error", reject);
     });
-    autoUpdater.checkForUpdates().catch(() => {});
-  } else {
-    autoUpdater.checkForUpdatesAndNotify().catch(() => {});
-  }
+    request.on("error", reject);
+    request.end();
+  });
+}
+
+let macDownloadOffered = false;
+async function offerMacDownload(info) {
+  if (macDownloadOffered) return;
+  macDownloadOffered = true;
+  const { response } = await dialog.showMessageBox({
+    type: "info",
+    buttons: ["Download", "Later"],
+    defaultId: 0,
+    message: `Mifrat ${info.version} is available`,
+    detail: "Download the new version and drag it to Applications.",
+  });
+  if (response === 0)
+    shell.openExternal(
+      `${RELEASES}/latest/download/Mifrat-mac-${process.arch}.dmg`,
+    );
 }
 
 // ---- Menu (macOS needs one for copy/paste and Cmd+Q) -------------------------
@@ -815,6 +892,15 @@ function setupMenu() {
           label: "What the desktop app can do",
           click: () => sendCommand("features"),
         },
+        ...(updates?.ready()
+          ? [
+              { type: "separator" },
+              {
+                label: `Restart to update (${updates.ready().version})`,
+                click: () => updates?.restart(),
+              },
+            ]
+          : []),
       ],
     },
   ];
@@ -845,7 +931,12 @@ app.whenReady().then(() => {
   // Windows: a cold start from a mifrat:// link has it in argv.
   const coldLink = process.argv.find((arg) => arg.startsWith(`${PROTOCOL}://`));
   if (coldLink) pendingLink = coldLink;
-  createWindow();
+  const restartNote = require("./updates").takeRestartNote({
+    fs: require("node:fs"),
+    path,
+    userData: app.getPath("userData"),
+  });
+  createWindow({ show: !(restartNote.hidden && !coldLink) });
   setupMenu();
   overlay = createOverlay({
     origin: ORIGIN,
@@ -855,16 +946,20 @@ app.whenReady().then(() => {
     showMain: showWindow,
     command: sendCommand,
     openPath: (target) => openPath(target),
+    restartToUpdate: () => updates?.restart(),
   });
   overlay.start();
   const stopCalls = watchCalls(onCalls);
   app.once("will-quit", stopCalls);
   app.once("will-quit", () => localSessions?.shutdown());
+  // A ready Mac update goes in on the way out (updates.js).
+  app.once("will-quit", () => updates?.onQuit());
   app.once("will-quit", () => {
     overlay?.destroy();
     // Nothing may keep Mifrat running once it is quitting.
     setTimeout(() => app.exit(0), 4000).unref();
   });
+  // ready-to-show fires for a hidden window too.
   win.once("ready-to-show", () => setTimeout(setupUpdates, 3000));
   // The Dock icon (or a second launch) brings the window back.
   app.on("activate", showWindow);

@@ -4,6 +4,13 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.10.0
+
+- **Mifrat updates itself.** It checks for a new version every two hours and downloads it in the background. Nothing to click or download: the new version is in the next time Mifrat restarts.
+- **It restarts on its own when you are away.** When you are not using the computer, or Mifrat is hidden by the clock, Mifrat restarts into the new version by itself, and comes back hidden if it was hidden. It never restarts during a meeting recording, a call, or while Claude Code or Codex works on your computer, and never loses unsaved changes: it waits for a better moment.
+- **Or restart now.** Once a new version is ready, the tray menu and the Help menu show **Restart to update**.
+- **On a Mac too.** The Mac app replaces itself with the new version when it quits, after checking the download. (This is the last version that asks Mac users to download by hand.)
+
 ## 1.9.2
 
 - **Grey, not purple.** Julius's answer card on the floating button, the offline page and the unread dot on the taskbar are now ink grey, like the rest of Mifrat.
