@@ -47,6 +47,7 @@ const {
 const path = require("node:path");
 const systemAudio = require("./systemAudio");
 const { createOverlay } = require("./overlay");
+const { createDictation } = require("./dictation");
 const { watchCalls } = require("./callWatch");
 
 const ORIGIN = "https://mifrat.com";
@@ -84,6 +85,9 @@ let quitting = false;
 let unsavedAnswer = null;
 /** @type {ReturnType<typeof createOverlay> | null} */
 let overlay = null;
+/** Dictation anywhere (dictation.js). */
+/** @type {ReturnType<typeof createDictation> | null} */
+let dictation = null;
 /** Claude Code / Codex sessions run from the Local work page (localSessions.js). */
 let localSessions = null;
 function sessions() {
@@ -209,6 +213,7 @@ app.on("open-url", (event, link) => {
 /** @param {{ show?: boolean }} [options] */
 function createWindow({ show = true } = {}) {
   pageReady = false;
+  dictation?.setPageReady(false);
   win = new BrowserWindow({
     width: 1360,
     height: 880,
@@ -260,7 +265,10 @@ function createWindow({ show = true } = {}) {
   guardContents(contents);
   // A reload or a new page: the meeting control is not up until it says so.
   contents.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument) pageReady = false;
+    if (details.isMainFrame && !details.isSameDocument) {
+      pageReady = false;
+      dictation?.setPageReady(false);
+    }
   });
 
   // No connection and nothing cached by the web app's service worker: a local
@@ -443,6 +451,20 @@ function dispatchCommand(command) {
     .catch(() => {});
 }
 
+/**
+ * A dictation command for the page (dictation.js): start, stop or cancel.
+ * The window stays where it is (hidden, or behind the app the person types
+ * in); a page that is not there (signed out, offline) never answers, and
+ * dictation.js says so on the pill.
+ * @param {object} command
+ */
+function sendDictation(command) {
+  if (!win) createWindow({ show: false });
+  const contents = win.webContents;
+  if (contents.isLoading() || !isMifrat(contents.getURL())) return;
+  dispatchCommand(command);
+}
+
 /** A call started or ended (callWatch.js): offer to start or stop. */
 function onCalls(calls) {
   const before = activeCalls;
@@ -573,6 +595,22 @@ function setupBridge() {
       clearTimeout(waiting.timer);
       dispatchCommand(waiting.command);
     } else if (recording) dispatchCommand("meeting-continue");
+  });
+
+  // Dictation: the page's control is up, and its news about one dictation
+  // (listening and the voice level, writing it down, the text, a failure).
+  ipcMain.on("mifrat:dictation-mounted", (event) => {
+    if (trusted(event)) dictation?.setPageReady(true);
+  });
+  ipcMain.on("mifrat:dictation-state", (event, update) => {
+    if (!trusted(event) || !update || typeof update !== "object") return;
+    dictation?.fromPage({
+      id: String(update.id || "").slice(0, 40),
+      phase: String(update.phase || ""),
+      level: Number(update.level) || 0,
+      text: String(update.text || "").slice(0, 20_000),
+      reason: String(update.reason || "").slice(0, 40),
+    });
   });
 
   // The meeting's phase, clock and latest words, for the floating button.
@@ -775,6 +813,7 @@ function setupUpdates() {
       spawn(cmd, args, { detached: true, stdio: "ignore" }).unref(),
     busy: () =>
       recording ||
+      !!dictation?.busy() ||
       activeCalls.length > 0 ||
       !!localSessions
         ?.list()
@@ -957,8 +996,16 @@ app.whenReady().then(() => {
     command: sendCommand,
     openPath: (target) => openPath(target),
     restartToUpdate: () => updates?.restart(),
+    extraMenu: () => dictation?.menuItems() || [],
+  });
+  dictation = createDictation({
+    lang: () => overlay?.lang() || "",
+    command: sendDictation,
+    rebuildMenu: () => overlay?.rebuildTrayMenu(),
   });
   overlay.start();
+  dictation.start();
+  app.once("will-quit", () => dictation?.shutdown());
   const stopCalls = watchCalls(onCalls);
   app.once("will-quit", stopCalls);
   app.once("will-quit", () => localSessions?.shutdown());

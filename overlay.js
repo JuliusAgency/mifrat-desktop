@@ -185,6 +185,8 @@ const STRINGS = {
  *   showMain: () => void,
  *   command: (command: string, options?: { show?: boolean }) => void,
  *   openPath: (path: string) => void,
+ *   restartToUpdate?: () => void,
+ *   extraMenu?: () => Electron.MenuItemConstructorOptions[],
  * }} deps
  */
 function createOverlay(deps) {
@@ -411,6 +413,8 @@ function createOverlay(deps) {
         },
         { label: s().askJulius, click: () => openChat() },
         { type: "separator" },
+        // Dictation anywhere (dictation.js).
+        ...(deps.extraMenu ? deps.extraMenu() : []),
         {
           label: s().showBubble,
           type: "checkbox",
@@ -857,6 +861,10 @@ function createOverlay(deps) {
     suggestion: () => state.suggestion,
     detectCalls: () => settings.detectCalls,
     strings: s,
+    /** The page's language ("he", "en", …), "" before the page said. */
+    lang: () => state.lang,
+    /** The tray menu again (dictation.js changed a setting). */
+    rebuildTrayMenu,
     /** Shown once: closing the window keeps Mifrat running. */
     closeHint() {
       if (settings.closeHintShown || !Notification.isSupported()) return;

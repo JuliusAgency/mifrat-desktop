@@ -1,0 +1,686 @@
+// Dictation anywhere: hold a key, speak, let go, and the words are typed
+// into whatever app has the cursor (a mail, a chat, a document, the
+// terminal). Mifrat's own page records and writes the text down (the
+// web app's DesktopDictation: the microphone, Mifrat's transcription, and a
+// light clean-up of fillers and self-corrections); this module watches the
+// key, shows the pill and pastes the result.
+//
+// The key: a small native helper (native/keys-win.cs, native/keys-mac.swift)
+// reports when the dictation key is pressed and let go, and types the paste
+// shortcut. Hold it to talk; a short tap starts hands-free dictation, and the
+// next press ends it. Esc cancels. Without the helper (it could not start,
+// or macOS has not allowed it yet), Ctrl+Shift+Space / ⌘⇧Space toggles
+// dictation instead and the text is left on the clipboard to paste.
+//
+// The clipboard is borrowed for the paste and given back a moment later,
+// unless something else was copied in between.
+const {
+  BrowserWindow,
+  ClipboardItem,
+  Menu,
+  app,
+  clipboard,
+  globalShortcut,
+  screen,
+} = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+
+const mac = process.platform === "darwin";
+/** MIFRAT_DICTATION_LOG=<file>: the key helper's lines and the paste, for support. */
+const debug = process.env.MIFRAT_DICTATION_LOG
+  ? (line) => {
+      try {
+        fs.appendFileSync(process.env.MIFRAT_DICTATION_LOG, `${new Date().toISOString()} ${line}\n`);
+      } catch {
+        /* a log is a convenience */
+      }
+    }
+  : () => {};
+const COMBOS = mac ? ["fn", "right-option", "right-command"] : ["ctrl+win", "right-alt", "right-ctrl"];
+const FALLBACK = "CommandOrControl+Shift+Space";
+/** A press shorter than this is a tap: hands-free dictation. */
+const TAP_MS = 350;
+/** Hands-free dictation stops by itself after this long. */
+const MAX_MS = 6 * 60_000;
+/** The page must answer a start this fast, or it is not there (signed out). */
+const PAGE_MS = 4000;
+const PILL_W = 460;
+const PILL_H = 50;
+
+const STRINGS = {
+  en: {
+    menu: "Dictation",
+    enabled: "Dictate anywhere ({key})",
+    key: "Dictation key",
+    clean: "Clean up the text",
+    pasteLast: "Paste the last dictation",
+    toFinish: "{key} to finish · Esc to cancel",
+    signIn: "Open Mifrat and sign in to dictate",
+    noMic: "Mifrat cannot use the microphone",
+    nothing: "Nothing heard",
+    failed: "Could not write it down. Try again",
+    copied: "Copied. Press {paste} to paste",
+    allowPaste: "Allow Mifrat in Accessibility to paste. Copied",
+    allowKeys: "Allow Mifrat in Input Monitoring to dictate with {key}",
+    "ctrl+win": "Ctrl+Win",
+    "right-alt": "Right Alt",
+    "right-ctrl": "Right Ctrl",
+    fn: "Fn",
+    "right-option": "Right Option",
+    "right-command": "Right Command",
+  },
+  he: {
+    menu: "הכתבה",
+    enabled: "הכתבה בכל מקום ({key})",
+    key: "מקש ההכתבה",
+    clean: "לנקות את הטקסט",
+    pasteLast: "להדביק את ההכתבה האחרונה",
+    toFinish: "{key} לסיום · Esc לביטול",
+    signIn: "פתחו את Mifrat והתחברו כדי להכתיב",
+    noMic: "ל-Mifrat אין גישה למיקרופון",
+    nothing: "לא נשמע כלום",
+    failed: "לא הצלחנו לכתוב. נסו שוב",
+    copied: "הועתק. {paste} להדבקה",
+    allowPaste: "אשרו את Mifrat בנגישות כדי להדביק. הועתק",
+    allowKeys: "אשרו את Mifrat בניטור קלט כדי להכתיב עם {key}",
+    "ctrl+win": "Ctrl+Win",
+    "right-alt": "Alt ימני",
+    "right-ctrl": "Ctrl ימני",
+    fn: "Fn",
+    "right-option": "Option ימני",
+    "right-command": "Command ימני",
+  },
+  ru: {
+    menu: "Диктовка",
+    enabled: "Диктовка везде ({key})",
+    key: "Клавиша диктовки",
+    clean: "Чистить текст",
+    pasteLast: "Вставить последнюю диктовку",
+    toFinish: "{key} — закончить · Esc — отмена",
+    signIn: "Откройте Mifrat и войдите, чтобы диктовать",
+    noMic: "Mifrat не может использовать микрофон",
+    nothing: "Ничего не слышно",
+    failed: "Не удалось записать. Попробуйте ещё раз",
+    copied: "Скопировано. {paste} — вставить",
+    allowPaste: "Разрешите Mifrat в Универсальном доступе, чтобы вставлять. Скопировано",
+    allowKeys: "Разрешите Mifrat в Мониторинге ввода, чтобы диктовать с {key}",
+    "ctrl+win": "Ctrl+Win",
+    "right-alt": "Правый Alt",
+    "right-ctrl": "Правый Ctrl",
+    fn: "Fn",
+    "right-option": "Правый Option",
+    "right-command": "Правый Command",
+  },
+};
+
+/**
+ * @param {{
+ *   lang: () => string,
+ *   command: (command: object) => void,
+ *   rebuildMenu: () => void,
+ * }} deps
+ */
+function createDictation(deps) {
+  const settingsFile = path.join(app.getPath("userData"), "dictation.json");
+  let settings = { enabled: true, combo: COMBOS[0], clean: true };
+  try {
+    settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile, "utf8")) };
+  } catch {
+    /* first run */
+  }
+  if (!COMBOS.includes(settings.combo)) settings.combo = COMBOS[0];
+  const save = () => {
+    try {
+      fs.writeFileSync(settingsFile, JSON.stringify(settings));
+    } catch {
+      /* settings are a convenience */
+    }
+  };
+
+  const s = () => {
+    const code = String(deps.lang() || app.getLocale() || "en").slice(0, 2).toLowerCase();
+    return STRINGS[code] || STRINGS.en;
+  };
+  const rtl = () => /^(he|ar)/i.test(String(deps.lang() || app.getLocale() || ""));
+  const keyName = () =>
+    helperReady ? s()[settings.combo] : mac ? "⌘⇧Space" : "Ctrl+Shift+Space";
+  const pasteKey = mac ? "⌘V" : "Ctrl+V";
+
+  /** @type {import("node:child_process").ChildProcess | null} */
+  let helper = null;
+  let helperReady = false;
+  let helperStarts = 0;
+  let fallbackOn = false;
+  let pasteDenied = false;
+  /** @type {((ok: boolean) => void) | null} */
+  let pasteWaiter = null;
+
+  /** The web page's dictation is up (it said so through the bridge). */
+  let pageReady = false;
+
+  /**
+   * idle → starting (asked the page) → listening → working (writing it down)
+   * → idle. `id` ties the page's answers to this dictation.
+   */
+  const run = {
+    phase: "idle",
+    id: "",
+    handsFree: false,
+    downAt: 0,
+    /** The key's press that ends hands-free dictation: its release is ignored. */
+    endedByPress: false,
+    level: 0,
+    timers: /** @type {NodeJS.Timeout[]} */ ([]),
+  };
+  let lastText = "";
+
+  // ---- The pill --------------------------------------------------------------
+
+  /** @type {BrowserWindow | null} */
+  let pill = null;
+  let pillHide = null;
+
+  function pillWindow() {
+    if (pill && !pill.isDestroyed()) return pill;
+    pill = new BrowserWindow({
+      width: PILL_W,
+      height: PILL_H,
+      show: false,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      focusable: false,
+      hasShadow: false,
+      alwaysOnTop: true,
+      backgroundColor: "#00000000",
+      webPreferences: {
+        preload: path.join(__dirname, "dictationPreload.js"),
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        spellcheck: false,
+      },
+    });
+    pill.setAlwaysOnTop(true, "screen-saver");
+    pill.setIgnoreMouseEvents(true);
+    if (mac) pill.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    pill.webContents.on("will-navigate", (event) => event.preventDefault());
+    pill.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    pill.loadFile(path.join(__dirname, "dictation.html"));
+    pill.on("closed", () => {
+      pill = null;
+    });
+    return pill;
+  }
+
+  /** @param {{ phase: string, text?: string, hint?: string }} view */
+  function showPill(view, { hideAfter = 0 } = {}) {
+    const w = pillWindow();
+    clearTimeout(pillHide);
+    // On the screen with the pointer: where the person is working.
+    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    w.setBounds({
+      x: Math.round(area.x + (area.width - PILL_W) / 2),
+      y: Math.round(area.y + area.height - PILL_H - 18),
+      width: PILL_W,
+      height: PILL_H,
+    });
+    const send = () =>
+      w.webContents.send("dictation:state", {
+        level: run.level,
+        handsFree: run.handsFree,
+        rtl: rtl(),
+        ...view,
+      });
+    if (w.webContents.isLoading()) w.webContents.once("did-finish-load", send);
+    else send();
+    if (!w.isVisible()) w.showInactive();
+    if (hideAfter) pillHide = setTimeout(hidePill, hideAfter);
+  }
+
+  function hidePill() {
+    clearTimeout(pillHide);
+    if (!pill || pill.isDestroyed()) return;
+    pill.webContents.send("dictation:state", { phase: "idle" });
+    pillHide = setTimeout(() => pill?.hide(), 160);
+  }
+
+  /** @param {string} text */
+  const notice = (text, ms = 2600) => showPill({ phase: "notice", text }, { hideAfter: ms });
+
+  function showRun() {
+    if (run.phase === "listening")
+      showPill({
+        phase: "listening",
+        hint: run.handsFree ? s().toFinish.replace("{key}", keyName()) : "",
+      });
+    else if (run.phase === "working") showPill({ phase: "working" });
+  }
+
+  // ---- A dictation -----------------------------------------------------------
+
+  function clearTimers() {
+    for (const t of run.timers) clearTimeout(t);
+    run.timers = [];
+  }
+
+  function reset() {
+    clearTimers();
+    run.phase = "idle";
+    run.id = "";
+    run.handsFree = false;
+    run.endedByPress = false;
+    run.level = 0;
+    helperSay("esc off");
+  }
+
+  function start({ handsFree = false } = {}) {
+    if (!settings.enabled || run.phase !== "idle") return;
+    run.phase = "starting";
+    run.id = `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    run.handsFree = handsFree;
+    run.downAt = Date.now();
+    run.level = 0;
+    helperSay("esc on");
+    // The pill shows at once: the microphone is opening.
+    showPill({ phase: "listening", hint: handsFree ? s().toFinish.replace("{key}", keyName()) : "" });
+    deps.command({ type: "dictation", action: "start", id: run.id, clean: settings.clean });
+    const id = run.id;
+    run.timers.push(
+      setTimeout(() => {
+        if (run.id !== id || run.phase !== "starting") return;
+        reset();
+        notice(pageReady ? s().noMic : s().signIn, 3500);
+      }, PAGE_MS),
+      setTimeout(() => {
+        if (run.id === id && run.phase === "listening") stop();
+      }, MAX_MS),
+    );
+  }
+
+  function stop() {
+    if (run.phase !== "listening" && run.phase !== "starting") return;
+    run.phase = "working";
+    helperSay("esc on");
+    showRun();
+    deps.command({ type: "dictation", action: "stop", id: run.id });
+    const id = run.id;
+    // Writing it down never takes this long: give up.
+    run.timers.push(
+      setTimeout(() => {
+        if (run.id !== id || run.phase !== "working") return;
+        reset();
+        notice(s().failed);
+      }, 45_000),
+    );
+  }
+
+  function cancel() {
+    if (run.phase === "idle") return;
+    deps.command({ type: "dictation", action: "cancel", id: run.id });
+    reset();
+    hidePill();
+  }
+
+  // The key, from the helper or the fallback shortcut.
+  function onDown() {
+    if (run.phase === "idle") return start();
+    if (run.handsFree && (run.phase === "listening" || run.phase === "starting")) {
+      run.endedByPress = true;
+      stop();
+    }
+  }
+
+  function onUp() {
+    if (run.endedByPress) {
+      run.endedByPress = false;
+      return;
+    }
+    if (run.phase !== "listening" && run.phase !== "starting") return;
+    if (run.handsFree) return;
+    if (Date.now() - run.downAt < TAP_MS) {
+      // A tap: hands-free until the next press.
+      run.handsFree = true;
+      showRun();
+      return;
+    }
+    stop();
+  }
+
+  /** Another key while the dictation key was held: it was a shortcut. */
+  function onOther() {
+    if (!run.handsFree && (run.phase === "starting" || run.phase === "listening")) cancel();
+  }
+
+  /** The page's news about the dictation (preload.js dictationState). */
+  function fromPage(update) {
+    if (!update || String(update.id || "") !== run.id || run.phase === "idle") return;
+    const phase = String(update.phase || "");
+    if (phase === "listening") {
+      if (run.phase === "starting") run.phase = "listening";
+      if (run.phase !== "listening") return;
+      const level = Math.max(0, Math.min(1, Number(update.level) || 0));
+      const changed = Math.abs(level - run.level) > 0.01;
+      run.level = level;
+      if (changed || !pill?.isVisible()) showRun();
+      return;
+    }
+    if (phase === "working") {
+      if (run.phase !== "working") {
+        run.phase = "working";
+        showRun();
+      }
+      return;
+    }
+    if (phase === "done") {
+      const text = String(update.text || "").trim();
+      reset();
+      if (!text) return notice(s().nothing, 1600);
+      lastText = text;
+      deps.rebuildMenu();
+      void paste(text);
+      return;
+    }
+    if (phase === "error") {
+      const reason = String(update.reason || "");
+      reset();
+      notice(reason === "mic" ? s().noMic : s().failed);
+    }
+  }
+
+  // ---- Paste -----------------------------------------------------------------
+
+  /**
+   * The clipboard as it is (every type of every item), to give it back after
+   * the paste. Electron 45's clipboard is the W3C one: promises and
+   * ClipboardItem.
+   */
+  async function saveClipboard() {
+    const saved = [];
+    try {
+      for (const item of await clipboard.read()) {
+        /** @type {Record<string, Blob | string>} */
+        const record = {};
+        for (const type of item.types) {
+          try {
+            record[type] = await item.getType(type);
+          } catch {
+            /* a type that cannot be read is left out */
+          }
+        }
+        if (Object.keys(record).length) saved.push(record);
+      }
+    } catch {
+      /* nothing to give back */
+    }
+    return saved;
+  }
+
+  /** Puts `text` where the cursor is, then gives the clipboard back. */
+  async function paste(text) {
+    const before = await saveClipboard();
+    await clipboard.writeText(text);
+    debug(`paste ${text.length} chars, helper ${helperReady ? "ready" : "off"}`);
+    hidePill();
+    if (!helperReady || pasteDenied) {
+      notice(pasteDenied ? s().allowPaste : s().copied.replace("{paste}", pasteKey), 3200);
+      return;
+    }
+    const ok = await new Promise((resolve) => {
+      pasteWaiter = resolve;
+      helperSay("paste");
+      setTimeout(() => {
+        if (pasteWaiter === resolve) {
+          pasteWaiter = null;
+          resolve(true);
+        }
+      }, 800);
+    });
+    if (!ok) {
+      notice(s().allowPaste, 4000);
+      return;
+    }
+    // The app reads the clipboard when the paste arrives: wait, then give
+    // it back, unless the person copied something else meanwhile.
+    setTimeout(async () => {
+      try {
+        if ((await clipboard.readText()) !== text) return;
+        if (!before.length) clipboard.clear();
+        else await clipboard.write(before.map((record) => new ClipboardItem(record)));
+      } catch {
+        /* the text stays on the clipboard */
+      }
+    }, 700);
+  }
+
+  // ---- The key helper --------------------------------------------------------
+
+  function helperPath() {
+    const name = mac ? "keys-mac" : process.platform === "win32" ? "keys-win.exe" : "";
+    if (!name) return "";
+    const candidates = [
+      path.join(process.resourcesPath || "", name),
+      path.join(__dirname, "build", name),
+    ];
+    return candidates.find((p) => {
+      try {
+        return fs.statSync(p).isFile();
+      } catch {
+        return false;
+      }
+    }) || "";
+  }
+
+  function helperSay(line) {
+    try {
+      if (helper?.stdin?.writable) helper.stdin.write(`${line}\n`);
+    } catch {
+      /* the helper is gone; it restarts */
+    }
+  }
+
+  function setFallback(on) {
+    if (on === fallbackOn) return;
+    fallbackOn = on;
+    if (on) {
+      try {
+        globalShortcut.register(FALLBACK, () => {
+          if (run.phase === "idle") start({ handsFree: true });
+          else if (run.phase === "starting" || run.phase === "listening") stop();
+        });
+      } catch {
+        fallbackOn = false;
+      }
+    } else globalShortcut.unregister(FALLBACK);
+  }
+
+  function startHelper() {
+    if (helper || !settings.enabled) return;
+    const file = helperPath();
+    if (!file) {
+      setFallback(true);
+      return;
+    }
+    helperStarts += 1;
+    let child;
+    try {
+      child = spawn(file, [settings.combo], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+    } catch {
+      setFallback(true);
+      return;
+    }
+    helper = child;
+    let buffer = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      buffer += chunk;
+      let at;
+      while ((at = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, at).trim();
+        buffer = buffer.slice(at + 1);
+        onHelper(line);
+      }
+    });
+    child.on("error", () => {});
+    child.on("exit", () => {
+      if (helper !== child) return;
+      helper = null;
+      helperReady = false;
+      setFallback(true);
+      deps.rebuildMenu();
+      // A crash: try again a few times, then stay on the fallback.
+      if (settings.enabled && helperStarts < 4) setTimeout(startHelper, 2000 * helperStarts);
+    });
+  }
+
+  let keysAsked = false;
+  function onHelper(line) {
+    debug(`helper ${line}`);
+    if (line === "ready") {
+      helperReady = true;
+      setFallback(false);
+      deps.rebuildMenu();
+      return;
+    }
+    if (line === "down") return onDown();
+    if (line === "up") return onUp();
+    if (line === "other") return onOther();
+    if (line === "esc") return cancel();
+    if (line === "pasted") {
+      pasteDenied = false;
+      pasteWaiter?.(true);
+      pasteWaiter = null;
+      return;
+    }
+    if (line === "error paste") {
+      pasteDenied = true;
+      pasteWaiter?.(false);
+      pasteWaiter = null;
+      return;
+    }
+    if (line === "error listen") {
+      // macOS asks for Input Monitoring; until then the fallback shortcut.
+      setFallback(true);
+      if (!keysAsked) {
+        keysAsked = true;
+        notice(s().allowKeys.replace("{key}", s()[settings.combo]), 6000);
+      }
+    }
+  }
+
+  function stopHelper() {
+    const child = helper;
+    helper = null;
+    helperReady = false;
+    if (!child) return;
+    helperSay("quit");
+    try {
+      child.stdin?.end();
+    } catch {
+      /* already closed */
+    }
+    setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        /* already gone */
+      }
+    }, 500).unref();
+  }
+
+  function setEnabled(on) {
+    settings.enabled = !!on;
+    save();
+    if (settings.enabled) {
+      helperStarts = 0;
+      startHelper();
+    } else {
+      cancel();
+      stopHelper();
+      setFallback(false);
+    }
+    deps.rebuildMenu();
+  }
+
+  function setCombo(next) {
+    if (!COMBOS.includes(next)) return;
+    settings.combo = next;
+    save();
+    helperSay(`combo ${next}`);
+    deps.rebuildMenu();
+  }
+
+  return {
+    start() {
+      if (settings.enabled) startHelper();
+    },
+    /** The page's dictation control is up, or gone (a reload, a new window). */
+    setPageReady(ready) {
+      pageReady = !!ready;
+      if (!pageReady && run.phase !== "idle") {
+        reset();
+        hidePill();
+      }
+    },
+    fromPage,
+    /** True while dictating: no update restart now. */
+    busy: () => run.phase !== "idle",
+    /** The tray menu's Dictation submenu. */
+    menuItems() {
+      const t = s();
+      return [
+        {
+          label: t.menu,
+          submenu: Menu.buildFromTemplate([
+            {
+              label: t.enabled.replace("{key}", keyName()),
+              type: "checkbox",
+              checked: settings.enabled,
+              click: (item) => setEnabled(item.checked),
+            },
+            {
+              label: t.key,
+              enabled: settings.enabled,
+              submenu: COMBOS.map((combo) => ({
+                label: t[combo],
+                type: "radio",
+                checked: settings.combo === combo,
+                click: () => setCombo(combo),
+              })),
+            },
+            {
+              label: t.clean,
+              type: "checkbox",
+              checked: settings.clean,
+              click: (item) => {
+                settings.clean = item.checked;
+                save();
+              },
+            },
+            { type: "separator" },
+            {
+              label: t.pasteLast,
+              enabled: !!lastText,
+              click: () => setTimeout(() => void paste(lastText), 250),
+            },
+          ]),
+        },
+      ];
+    },
+    shutdown() {
+      cancel();
+      stopHelper();
+      setFallback(false);
+      pill?.destroy();
+    },
+  };
+}
+
+module.exports = { createDictation };

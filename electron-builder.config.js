@@ -31,6 +31,9 @@ module.exports = {
     "localSessions.js",
     "systemAudio.js",
     "overlay.js",
+    "dictation.js",
+    "dictation.html",
+    "dictationPreload.js",
     "updates.js",
     "callWatch.js",
     "bubble.html",
@@ -79,7 +82,9 @@ module.exports = {
         ]
       }
     ],
-    artifactName: "Mifrat-Setup.${ext}"
+    artifactName: "Mifrat-Setup.${ext}",
+    // Dictation anywhere: the key helper (scripts/build-keys-win.mjs).
+    extraResources: [{ from: "build/keys-win.exe", to: "keys-win.exe" }]
   },
   nsis: {
     oneClick: true,
@@ -90,7 +95,11 @@ module.exports = {
     ...macSigning,
     // Call detection: which apps use the microphone (scripts/build-micwatch.sh
     // builds it on the macOS runner before packing).
-    extraResources: [{ from: "build/micwatch", to: "micwatch" }],
+    // Dictation anywhere: the key helper (scripts/build-keys-mac.sh).
+    extraResources: [
+      { from: "build/micwatch", to: "micwatch" },
+      { from: "build/keys-mac", to: "keys-mac" },
+    ],
     // macOS asks before a page uses the camera or microphone.
     extendInfo: {
       NSCameraUsageDescription: "Mifrat uses the camera for video in calls and recordings.",

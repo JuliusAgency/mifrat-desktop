@@ -1,3 +1,5 @@
 node_modules/
 dist/
 build/micwatch
+build/keys-mac
+build/keys-win.exe

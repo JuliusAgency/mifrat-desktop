@@ -1,0 +1,170 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <title>Mifrat dictation</title>
+    <style>
+      /* The dictation pill (dictation.js): shows that Mifrat is listening,
+         writing, or what went wrong. It never takes the focus or the pointer,
+         so the app the person writes in keeps both. Ink and grey only. */
+      :root {
+        --pill: rgba(24, 24, 24, 0.94);
+        --edge: rgba(255, 255, 255, 0.12);
+        --ink: #ffffff;
+        --soft: rgba(255, 255, 255, 0.62);
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        font: 500 13px/1.2 system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+        color: var(--ink);
+        user-select: none;
+      }
+      body {
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding-bottom: 6px;
+        box-sizing: border-box;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 36px;
+        padding: 0 14px;
+        border-radius: 18px;
+        background: var(--pill);
+        border: 1px solid var(--edge);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+        opacity: 0;
+        transform: translateY(6px) scale(0.96);
+        transition:
+          opacity 140ms ease,
+          transform 140ms ease;
+        white-space: nowrap;
+        max-width: 440px;
+      }
+      .pill.on {
+        opacity: 1;
+        transform: none;
+      }
+      .bars {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        height: 18px;
+      }
+      .bars i {
+        display: block;
+        width: 3px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--ink);
+        transition: height 70ms linear;
+      }
+      .dots {
+        display: flex;
+        gap: 4px;
+      }
+      .dots i {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--ink);
+        animation: pulse 900ms infinite ease-in-out;
+      }
+      .dots i:nth-child(2) {
+        animation-delay: 150ms;
+      }
+      .dots i:nth-child(3) {
+        animation-delay: 300ms;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 0.25;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+      .text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .hint {
+        color: var(--soft);
+        font-weight: 400;
+      }
+      .rec {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--ink);
+        flex: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="pill" id="pill" role="status" aria-live="polite">
+      <span class="rec" id="rec" hidden></span>
+      <span class="bars" id="bars" hidden></span>
+      <span class="dots" id="dots" hidden><i></i><i></i><i></i></span>
+      <span class="text" id="text"></span>
+      <span class="hint" id="hint"></span>
+    </div>
+    <script>
+      const pill = document.getElementById("pill");
+      const bars = document.getElementById("bars");
+      const dots = document.getElementById("dots");
+      const rec = document.getElementById("rec");
+      const text = document.getElementById("text");
+      const hint = document.getElementById("hint");
+      const BARS = 9;
+      for (let i = 0; i < BARS; i += 1) bars.appendChild(document.createElement("i"));
+      // Middle bars move most, like a voice.
+      const shape = Array.from({ length: BARS }, (_, i) => 1 - Math.abs(i - (BARS - 1) / 2) / BARS);
+      let level = 0;
+      let phase = "idle";
+      let frame = 0;
+
+      function drawBars() {
+        frame += 1;
+        const nodes = bars.children;
+        for (let i = 0; i < nodes.length; i += 1) {
+          const wobble = 0.6 + 0.4 * Math.sin(frame / 3 + i * 1.7);
+          const h = 4 + Math.min(14, level * 40 * shape[i] * wobble);
+          nodes[i].style.height = `${h.toFixed(1)}px`;
+        }
+        if (phase === "listening") requestAnimationFrame(drawBars);
+      }
+
+      window.dictationPill.onState((state) => {
+        const before = phase;
+        phase = String(state?.phase || "idle");
+        level = Math.max(0, Math.min(1, Number(state?.level) || 0));
+        document.documentElement.dir = state?.rtl ? "rtl" : "ltr";
+        pill.classList.toggle("on", phase !== "idle");
+        bars.hidden = phase !== "listening";
+        rec.hidden = !(phase === "listening" && state?.handsFree);
+        dots.hidden = phase !== "working";
+        text.textContent = String(state?.text || "");
+        text.hidden = !text.textContent;
+        hint.textContent = String(state?.hint || "");
+        hint.hidden = !hint.textContent;
+        if (phase === "listening" && before !== "listening") requestAnimationFrame(drawBars);
+      });
+    </script>
+  </body>
+</html>

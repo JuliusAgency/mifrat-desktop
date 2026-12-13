@@ -4,6 +4,12 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.12.0
+
+- **Dictate anywhere.** Hold **Ctrl+Win** (on a Mac, **Fn** (the globe key)), speak, and let go: the text is typed where your cursor is, in any app: a mail, WhatsApp, a document, a Claude Code prompt. Hebrew and English, even in one sentence. Fillers, false starts and your own corrections ("no wait, I mean…") are cleaned up.
+- **Hands-free.** Tap the key instead of holding it, talk as long as you need, and press it again to finish. **Esc** cancels.
+- **Your choice of key.** The Mifrat icon by the clock › **Dictation**: another key, clean-up on or off, and **Paste the last dictation**. On a Mac, allow Mifrat in Input Monitoring and Accessibility the first time.
+
 ## 1.11.1
 
 - **A flow on this computer runs in the chat.** **Run flow** › **On this computer** no longer opens a terminal: the run opens as a Claude Code chat right here in Mifrat, in **Auto** mode, so you watch every step there and only risky actions stop for your answer.

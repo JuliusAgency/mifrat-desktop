@@ -103,6 +103,25 @@ if (TRUSTED.has(location.origin)) {
         detail: String(detail || ""),
         path: String(path || ""),
       }),
+    /**
+     * Dictation anywhere (1.12.0): the page's control is up. The app sends
+     * it { type: "dictation", action: "start" | "stop" | "cancel", id, clean }
+     * as a "mifrat-desktop-command" event.
+     */
+    dictationMounted: () => ipcRenderer.send("mifrat:dictation-mounted"),
+    /**
+     * One dictation's news: phase "listening" (with the voice `level`, 0-1),
+     * "working", "done" (with `text`) or "error" (with `reason`, "mic" when
+     * the microphone could not open).
+     */
+    dictationState: ({ id, phase, level, text, reason } = {}) =>
+      ipcRenderer.send("mifrat:dictation-state", {
+        id: String(id || ""),
+        phase: String(phase || ""),
+        level: Number(level) || 0,
+        text: String(text || ""),
+        reason: String(reason || ""),
+      }),
     /** From the quick chat window: open a Mifrat page in the main window. */
     openInMain: (path) => ipcRenderer.send("mifrat:open-in-main", String(path || "")),
     /** From the quick chat window (1.5.0): hide it (its close button). */
