@@ -208,19 +208,36 @@ function launch(folder, text, askFor) {
  * runs the published flow the page names through the Julius plugin's julius-flow
  * skill, which walks it step by step through Mifrat (flow_local_run_start /
  * _next / _report). What the page may ask: localFlowRequest.js.
+ *
+ * It runs as a Claude Code chat inside Mifrat (localSessions.js), in Auto
+ * mode: the page opens that chat, every step and question shows there, and
+ * only risky actions stop for a card. `startChat` is localSessions' start.
  * @param {import("electron").BrowserWindow} win
  * @param {{ projectId: string, projectName?: string, flowId: string, flowName?: string, runType: string, taskId?: string, sprintName?: string, title?: string }} req
+ * @param {(req: { agent: string, mode: string, projectId: string, projectName: string, prompt: string }) => { ok: boolean, id?: string, reason?: string }} startChat
  */
-async function runFlowLocal(win, req) {
+async function runFlowLocal(win, req, startChat) {
   const r = parseFlowRequest(req);
   if (!r) return { ok: false, reason: "invalid" };
   const folder = await confirmFolder(win, r.projectId, r.projectName, {
     message: "Run this flow on this computer?",
     detail: (where) =>
-      `${r.isSprint ? `Sprint: ${r.sprintName}` : r.title}${r.flowName ? `\nFlow: ${r.flowName}` : ""}\n\nFolder: ${where}\n\nClaude Code opens in a terminal and runs the flow's published version step by step with the Julius plugin (julius-flow). Mifrat shows each step as it goes. It uses your own Claude login and git access, and asks before it changes anything.`,
+      `${r.isSprint ? `Sprint: ${r.sprintName}` : r.title}${r.flowName ? `\nFlow: ${r.flowName}` : ""}\n\nFolder: ${where}\n\nClaude Code runs the flow's published version step by step with the Julius plugin (julius-flow), in a Claude Code chat here in Mifrat, in Auto mode: safe steps run on their own and it asks before anything risky. Mifrat shows each step as it goes. It uses your own Claude login and git access.`,
   });
   if (!folder) return { ok: false, reason: "cancelled" };
-  return launch(folder, flowRequestText(r, os.hostname()), flowAsk);
+  fs.mkdirSync(dataDir(), { recursive: true });
+  prune();
+  const requestFile = path.join(dataDir(), `task-${Date.now()}.md`);
+  fs.writeFileSync(requestFile, flowRequestText(r, os.hostname()));
+  const started = startChat({
+    agent: "claude",
+    mode: "auto",
+    projectId: r.projectId,
+    projectName: r.projectName,
+    prompt: flowAsk(requestFile),
+  });
+  if (!started?.ok || !started.id) return { ok: false, reason: started?.reason || "start_failed" };
+  return { ok: true, folder, localId: started.id };
 }
 
 module.exports = { runLocal, runFlowLocal, folderFor, pickFolder, saveFolder };

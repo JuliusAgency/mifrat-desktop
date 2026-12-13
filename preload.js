@@ -41,7 +41,9 @@ if (TRUSTED.has(location.origin)) {
      * Runs a published flow (`flowId`) on this computer: Claude Code in the
      * project's folder with the Julius plugin's julius-flow skill, for one
      * task (`sprint_task`, `task_fix`) or a whole sprint (`sprint`). The app
-     * asks the person first. Resolves { ok: true, folder } | { ok: false, reason }.
+     * asks the person first. From 1.11.1 it runs as a Claude Code chat of this
+     * app in Auto mode and resolves { ok: true, folder, localId } (open the chat
+     * with ?local=<localId>) | { ok: false, reason }.
      */
     runFlowLocal: ({ projectId, projectName, flowId, flowName, runType, taskId, sprintName, title } = {}) =>
       ipcRenderer.invoke("mifrat:run-flow-local", {

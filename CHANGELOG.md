@@ -4,6 +4,10 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.11.1
+
+- **A flow on this computer runs in the chat.** **Run flow** › **On this computer** no longer opens a terminal: the run opens as a Claude Code chat right here in Mifrat, in **Auto** mode, so you watch every step there and only risky actions stop for your answer.
+
 ## 1.11.0
 
 - **Run a flow on this computer.** In a flow, **Run flow** now asks **Where**: choose **On this computer** to run that flow on a task or a whole sprint with Claude Code, in the project's folder. Mifrat leads it step by step, and each step shows in the run view as in the cloud, marked with this computer's name. It needs the Julius plugin in Claude Code.

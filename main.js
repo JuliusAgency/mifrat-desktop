@@ -631,10 +631,13 @@ function setupBridge() {
   });
 
   // "Run the flow on this computer": the flow the page names, walked by
-  // the Julius plugin's julius-flow skill (localRun.js asks first).
+  // the Julius plugin's julius-flow skill (localRun.js asks first), in a
+  // Claude Code chat of this app; the page opens it by the returned localId.
   ipcMain.handle("mifrat:run-flow-local", async (event, req) => {
     if (!trusted(event)) return { ok: false, reason: "refused" };
-    return require("./localRun").runFlowLocal(win, req || {});
+    return require("./localRun").runFlowLocal(win, req || {}, (chat) =>
+      sessions().start(chat),
+    );
   });
 
   ipcMain.handle("mifrat:local-folder", (event, projectId) => {
