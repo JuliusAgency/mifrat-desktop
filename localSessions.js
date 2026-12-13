@@ -16,7 +16,9 @@ const os = require("node:os");
 const path = require("node:path");
 
 const AGENTS = ["claude", "codex"];
-const MODES = ["default", "acceptEdits", "plan"];
+// "auto" is Claude Code's auto mode: safe actions run on their own, risky ones
+// still come as permission cards. Codex has none; it runs as "acceptEdits".
+const MODES = ["default", "acceptEdits", "plan", "auto"];
 const MAX_TEXT = 60_000;
 const MAX_ENTRIES = 600;
 const MAX_OUTPUT = 4_000;

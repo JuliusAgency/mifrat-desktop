@@ -38,6 +38,23 @@ if (TRUSTED.has(location.origin)) {
         prompt: String(prompt || ""),
       }),
     /**
+     * Runs a published flow (`flowId`) on this computer: Claude Code in the
+     * project's folder with the Julius plugin's julius-flow skill, for one
+     * task (`sprint_task`, `task_fix`) or a whole sprint (`sprint`). The app
+     * asks the person first. Resolves { ok: true, folder } | { ok: false, reason }.
+     */
+    runFlowLocal: ({ projectId, projectName, flowId, flowName, runType, taskId, sprintName, title } = {}) =>
+      ipcRenderer.invoke("mifrat:run-flow-local", {
+        projectId: String(projectId || ""),
+        projectName: String(projectName || ""),
+        flowId: String(flowId || ""),
+        flowName: String(flowName || ""),
+        runType: String(runType || ""),
+        taskId: String(taskId || ""),
+        sprintName: String(sprintName || ""),
+        title: String(title || ""),
+      }),
+    /**
      * Meeting recording: the computer's sound. Resolves { ok, platform, mode }:
      * mode "pcm" (macOS 14.2+) streams 16-bit mono PCM at `sampleRate` to
      * onSystemAudio() until stopSystemAudio(); mode "display" lets the next
@@ -111,7 +128,8 @@ if (TRUSTED.has(location.origin)) {
      * Local work (1.6.0): Claude Code / Codex sessions on this computer, in
      * the folder remembered for the project. The page sends only text and
      * choices; agent is "claude" | "codex", mode "default" | "acceptEdits" |
-     * "plan", decision "allow" | "allowSession" | "deny".
+     * "plan" | "auto" (1.11.0; Claude Code's auto mode, "acceptEdits" for
+     * Codex), decision "allow" | "allowSession" | "deny".
      */
     sessions: {
       agents: () => ipcRenderer.invoke("mifrat:session-agents"),

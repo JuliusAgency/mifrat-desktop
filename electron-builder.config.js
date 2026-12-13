@@ -26,6 +26,7 @@ module.exports = {
     "main.js",
     "preload.js",
     "localRun.js",
+    "localFlowRequest.js",
     "localContext.js",
     "localSessions.js",
     "systemAudio.js",

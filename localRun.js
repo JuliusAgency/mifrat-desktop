@@ -8,6 +8,8 @@
 const { app, dialog } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
+const { parseFlowRequest, flowRequestText, flowAsk } = require("./localFlowRequest");
 const path = require("node:path");
 
 const MAX_PROMPT = 60_000;
@@ -57,7 +59,7 @@ const ps = (value) => `'${String(value).replace(/'/g, "''")}'`;
 const ASK =
   "Work on the Mifrat task described in this file. Read it first, then follow it: ";
 
-function launchMac(folder, taskFile, stamp) {
+function launchMac(folder, ask, stamp) {
   const script = path.join(dataDir(), `run-${stamp}.command`);
   fs.writeFileSync(
     script,
@@ -70,7 +72,7 @@ function launchMac(folder, taskFile, stamp) {
       '  echo "Claude Code is not installed. Install it: https://claude.com/claude-code"',
       "  exec $SHELL -l",
       "fi",
-      `claude ${sh(ASK + taskFile)}`,
+      `claude ${sh(ask)}`,
       "exec $SHELL -l",
       "",
     ].join("\n"),
@@ -79,7 +81,7 @@ function launchMac(folder, taskFile, stamp) {
   spawn("open", ["-a", "Terminal", script], { detached: true, stdio: "ignore" }).unref();
 }
 
-function launchWindows(folder, taskFile, stamp) {
+function launchWindows(folder, ask, stamp) {
   const script = path.join(dataDir(), `run-${stamp}.ps1`);
   fs.writeFileSync(
     script,
@@ -90,7 +92,7 @@ function launchWindows(folder, taskFile, stamp) {
       "if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {",
       "  Write-Host 'Claude Code is not installed. Install it: https://claude.com/claude-code'",
       "} else {",
-      `  claude ${ps(ASK + taskFile)}`,
+      `  claude ${ps(ask)}`,
       "}",
       "",
     ].join("\r\n"),
@@ -103,11 +105,11 @@ function launchWindows(folder, taskFile, stamp) {
   ).unref();
 }
 
-function launchLinux(folder, taskFile, stamp) {
+function launchLinux(folder, ask, stamp) {
   const script = path.join(dataDir(), `run-${stamp}.sh`);
   fs.writeFileSync(
     script,
-    `#!/bin/sh\ncd -- ${sh(folder)} || exit 1\nclaude ${sh(ASK + taskFile)}\nexec "\${SHELL:-sh}"\n`,
+    `#!/bin/sh\ncd -- ${sh(folder)} || exit 1\nclaude ${sh(ask)}\nexec "\${SHELL:-sh}"\n`,
     { mode: 0o700 },
   );
   spawn("x-terminal-emulator", ["-e", script], { detached: true, stdio: "ignore" }).unref();
@@ -134,42 +136,66 @@ async function runLocal(win, req) {
   const { projectId, projectName, title } = req;
   const prompt = String(req.prompt || "").slice(0, MAX_PROMPT);
   if (!ID.test(projectId) || !prompt.trim()) return { ok: false, reason: "invalid" };
+  const folder = await confirmFolder(win, projectId, projectName, {
+    message: "Run Claude Code on this computer?",
+    detail: (where) =>
+      `${title || "Mifrat task"}\n\nFolder: ${where}\n\nClaude Code opens in a terminal with this task. It uses your own Claude login and git access, and asks before it changes anything.`,
+  });
+  if (!folder) return { ok: false, reason: "cancelled" };
+  return launch(folder, prompt, (file) => ASK + file);
+}
 
+/**
+ * The remembered folder (picked now when there is none), confirmed by the
+ * person in a system dialog that can also change it. "" when cancelled.
+ * @param {import("electron").BrowserWindow} win
+ * @param {string} projectId
+ * @param {string} projectName
+ * @param {{ message: string, detail: (folder: string) => string }} ask
+ */
+async function confirmFolder(win, projectId, projectName, ask) {
   let folder = folderFor(projectId);
   if (!folder) {
     folder = await pickFolder(win, projectName);
-    if (!folder) return { ok: false, reason: "cancelled" };
+    if (!folder) return "";
     saveFolder(projectId, folder);
   }
-
   for (;;) {
     const { response } = await dialog.showMessageBox(win, {
       type: "question",
       buttons: ["Run", "Change folder…", "Cancel"],
       defaultId: 0,
       cancelId: 2,
-      message: `Run Claude Code on this computer?`,
-      detail: `${title || "Mifrat task"}\n\nFolder: ${folder}\n\nClaude Code opens in a terminal with this task. It uses your own Claude login and git access, and asks before it changes anything.`,
+      message: ask.message,
+      detail: ask.detail(folder),
     });
-    if (response === 2) return { ok: false, reason: "cancelled" };
-    if (response === 0) break;
+    if (response === 2) return "";
+    if (response === 0) return folder;
     const next = await pickFolder(win, projectName);
     if (next) {
       folder = next;
       saveFolder(projectId, folder);
     }
   }
+}
 
+/**
+ * Writes `text` to a file of this app and opens Claude Code in a terminal in
+ * `folder`, asked `askFor(file)`: only app-made paths reach the shell.
+ * @param {string} folder @param {string} text
+ * @param {(file: string) => string} askFor
+ */
+function launch(folder, text, askFor) {
   fs.mkdirSync(dataDir(), { recursive: true });
   prune();
   const stamp = `${Date.now()}`;
   const taskFile = path.join(dataDir(), `task-${stamp}.md`);
-  fs.writeFileSync(taskFile, prompt);
-
+  fs.writeFileSync(taskFile, text);
+  const ask = askFor(taskFile);
   try {
-    if (process.platform === "darwin") launchMac(folder, taskFile, stamp);
-    else if (process.platform === "win32") launchWindows(folder, taskFile, stamp);
-    else launchLinux(folder, taskFile, stamp);
+    if (process.platform === "darwin") launchMac(folder, ask, stamp);
+    else if (process.platform === "win32") launchWindows(folder, ask, stamp);
+    else launchLinux(folder, ask, stamp);
   } catch (error) {
     dialog.showErrorBox("Could not open a terminal", String(error?.message || error));
     return { ok: false, reason: "launch_failed" };
@@ -177,4 +203,24 @@ async function runLocal(win, req) {
   return { ok: true, folder };
 }
 
-module.exports = { runLocal, folderFor, pickFolder, saveFolder };
+/**
+ * "Run the flow on this computer": Claude Code, in the project's folder,
+ * runs the published flow the page names through the Julius plugin's julius-flow
+ * skill, which walks it step by step through Mifrat (flow_local_run_start /
+ * _next / _report). What the page may ask: localFlowRequest.js.
+ * @param {import("electron").BrowserWindow} win
+ * @param {{ projectId: string, projectName?: string, flowId: string, flowName?: string, runType: string, taskId?: string, sprintName?: string, title?: string }} req
+ */
+async function runFlowLocal(win, req) {
+  const r = parseFlowRequest(req);
+  if (!r) return { ok: false, reason: "invalid" };
+  const folder = await confirmFolder(win, r.projectId, r.projectName, {
+    message: "Run this flow on this computer?",
+    detail: (where) =>
+      `${r.isSprint ? `Sprint: ${r.sprintName}` : r.title}${r.flowName ? `\nFlow: ${r.flowName}` : ""}\n\nFolder: ${where}\n\nClaude Code opens in a terminal and runs the flow's published version step by step with the Julius plugin (julius-flow). Mifrat shows each step as it goes. It uses your own Claude login and git access, and asks before it changes anything.`,
+  });
+  if (!folder) return { ok: false, reason: "cancelled" };
+  return launch(folder, flowRequestText(r, os.hostname()), flowAsk);
+}
+
+module.exports = { runLocal, runFlowLocal, folderFor, pickFolder, saveFolder };
