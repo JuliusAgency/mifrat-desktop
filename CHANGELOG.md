@@ -4,6 +4,10 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.13.0
+
+- **Pick the model and effort for a Claude Code or Codex chat.** Before a chat starts, the chip beside the send button chooses the model (Opus, Sonnet, GPT-5.6 Sol and the others) and its effort, from **Low** up to **Max** (**Extra high** for Codex): more effort thinks longer on a hard task. **Default** keeps the agent's own setting. Your pick is offered again in every project, separately for Claude Code and Codex, and the chat's top line shows it once the chat runs.
+
 ## 1.12.0
 
 - **Dictate anywhere.** Hold **Ctrl+Win** (on a Mac, **Fn** (the globe key)), speak, and let go: the text is typed where your cursor is, in any app: a mail, WhatsApp, a document, a Claude Code prompt. Hebrew and English, even in one sentence. Fillers, false starts and your own corrections ("no wait, I mean…") are cleaned up.

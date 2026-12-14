@@ -8,7 +8,8 @@
 // folder remembered for its project (picked by the person in a system
 // dialog), and the page supplies text only: never a command, a path or a flag.
 // Sessions and their steps stay on this computer (userData/local-sessions).
-const { app } = require("electron");
+// Electron loads on first use, so the pure helpers below load in a test.
+const electronApp = () => require("electron").app;
 const { spawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -23,9 +24,40 @@ const MAX_TEXT = 60_000;
 const MAX_ENTRIES = 600;
 const MAX_OUTPUT = 4_000;
 const RESUME_ID = /^[\w-]{6,80}$/;
+// The model and effort a person picked for a chat (1.12.0). An effort comes
+// from the agent's own list; a model is only a name in the shape the CLIs
+// take ("opus", "gpt-5.6-sol", "claude-opus-4[1m]"): no leading dash, space,
+// quote or shell character, since a .cmd shim runs through the shell.
+const EFFORTS = {
+  claude: ["low", "medium", "high", "xhigh", "max"],
+  codex: ["low", "medium", "high", "xhigh"],
+};
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}$/;
 
-const dataDir = () => path.join(app.getPath("userData"), "local-sessions");
-const recentFile = () => path.join(app.getPath("userData"), "local-recent-folders.json");
+/** A chat's model and effort, each "" (the agent's default) unless valid. */
+function agentChoice(agent, req) {
+  const model = String(req?.model ?? "").trim();
+  const effort = String(req?.effort ?? "").trim();
+  return {
+    model: MODEL_NAME.test(model) ? model : "",
+    effort: (EFFORTS[agent] || []).includes(effort) ? effort : "",
+  };
+}
+
+/** Claude Code's flags for a chat's model and effort; none for the defaults. */
+function claudeChoiceArgs(record) {
+  const { model, effort } = agentChoice("claude", record);
+  return [...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : [])];
+}
+
+/** Codex's turn/start fields for a chat's model and effort (they hold for later turns). */
+function codexChoice(record) {
+  const { model, effort } = agentChoice("codex", record);
+  return { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+}
+
+const dataDir = () => path.join(electronApp().getPath("userData"), "local-sessions");
+const recentFile = () => path.join(electronApp().getPath("userData"), "local-recent-folders.json");
 const MAX_TAGS = 12;
 
 /** Tags as the person typed them: trimmed, without "#", unique, short. */
@@ -283,6 +315,8 @@ function createLocalSessions({ emit, folderFor, pickFolder }) {
       "stdio",
       "--permission-mode",
       record.mode,
+      // Checked again: a resumed chat reads them from its saved record.
+      ...claudeChoiceArgs(record),
     ];
     if (record.agentSessionId && RESUME_ID.test(record.agentSessionId))
       args.push("--resume", record.agentSessionId);
@@ -471,6 +505,8 @@ function createLocalSessions({ emit, folderFor, pickFolder }) {
           request("turn/start", {
             threadId: record.agentSessionId,
             input: [{ type: "text", text, text_elements: [] }],
+            // On every turn: a resumed chat starts a new app-server.
+            ...codexChoice(record),
           }),
         )
         .then((result) => {
@@ -573,7 +609,7 @@ function createLocalSessions({ emit, folderFor, pickFolder }) {
     wireExit(session, proc);
 
     ready = request("initialize", {
-      clientInfo: { name: "mifrat_desktop", title: "Mifrat", version: app.getVersion() },
+      clientInfo: { name: "mifrat_desktop", title: "Mifrat", version: electronApp().getVersion() },
       capabilities: {},
     })
       .then(() => write({ method: "initialized" }))
@@ -641,7 +677,7 @@ function createLocalSessions({ emit, folderFor, pickFolder }) {
   }
 
   /**
-   * @param {{ agent: string, mode: string, projectId: string, projectName: string, prompt: string }} req
+   * @param {{ agent: string, mode: string, model?: string, effort?: string, projectId: string, projectName: string, prompt: string }} req
    */
   function start(req) {
     load();
@@ -661,6 +697,7 @@ function createLocalSessions({ emit, folderFor, pickFolder }) {
       id: crypto.randomUUID(),
       agent,
       mode,
+      ...agentChoice(agent, req),
       projectId: String(req.projectId || ""),
       projectName: String(req.projectName || "").slice(0, 200),
       folder,
@@ -806,4 +843,4 @@ function createLocalSessions({ emit, folderFor, pickFolder }) {
   };
 }
 
-module.exports = { createLocalSessions, toolSummary };
+module.exports = { createLocalSessions, toolSummary, agentChoice, claudeChoiceArgs, codexChoice };

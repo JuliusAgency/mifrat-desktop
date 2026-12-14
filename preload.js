@@ -150,13 +150,14 @@ if (TRUSTED.has(location.origin)) {
      * the folder remembered for the project. The page sends only text and
      * choices; agent is "claude" | "codex", mode "default" | "acceptEdits" |
      * "plan" | "auto" (1.11.0; Claude Code's auto mode, "acceptEdits" for
-     * Codex), decision "allow" | "allowSession" | "deny".
+     * Codex), model and effort (1.12.0) a name and a level, decision
+     * "allow" | "allowSession" | "deny".
      */
     sessions: {
       agents: () => ipcRenderer.invoke("mifrat:session-agents"),
       list: () => ipcRenderer.invoke("mifrat:session-list"),
       read: (id) => ipcRenderer.invoke("mifrat:session-read", String(id || "")),
-      start: ({ agent, mode, projectId, projectName, prompt, folderId, tags } = {}) =>
+      start: ({ agent, mode, model, effort, projectId, projectName, prompt, folderId, tags } = {}) =>
         ipcRenderer.invoke("mifrat:session-start", {
           agent: String(agent || ""),
           mode: String(mode || ""),
@@ -166,6 +167,10 @@ if (TRUSTED.has(location.origin)) {
           // 1.8.0: a chat without a project runs in a folder picked for it.
           folderId: String(folderId || ""),
           tags: Array.isArray(tags) ? tags.map(String).slice(0, 12) : [],
+          // 1.12.0: the chat's model and effort ("" = the agent's own);
+          // localSessions.js checks them before they reach the agent.
+          model: String(model || ""),
+          effort: String(effort || ""),
         }),
       /** 1.8.0: the chat's name in Chat history. */
       rename: (id, title) =>
