@@ -14,11 +14,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node node_modules/electron/install.js
       - run: swiftc -O scripts/mouse-mac.swift -o mouse
       - name: Drag and click the floating button
         run: |
           mkdir -p shots
-          SHOTS="$PWD/shots" node scripts/bubble-check.mjs "$PWD/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron" "$PWD/mouse"
+          SHOTS="$PWD/shots" node scripts/bubble-check.mjs "$(node -p "require('electron')")" "$PWD/mouse"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
