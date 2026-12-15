@@ -34,6 +34,21 @@ function chatMaterial() {
   return build >= 22621 ? "acrylic" : "solid";
 }
 
+/**
+ * MIFRAT_OVERLAY_LOG=<file>: the floating button's presses and every window's
+ * state (shown, in front, where), for support and scripts/bubble-check.mjs.
+ */
+const debug = process.env.MIFRAT_OVERLAY_LOG
+  ? (line) => {
+      try {
+        fs.appendFileSync(process.env.MIFRAT_OVERLAY_LOG, `${Date.now()} ${line}
+`);
+      } catch {
+        /* a log is a convenience */
+      }
+    }
+  : null;
+
 const BUBBLE_W = 460;
 // Tall enough for a card above the button and the actions below it, so the
 // button itself never moves when they come and go.
@@ -326,9 +341,9 @@ function createOverlay(deps) {
       ...bubbleBounds(),
       transparent: true,
       backgroundColor: "#00000000",
-      // Clicking it never takes the focus from the call.
-      focusable: false,
-      ...(process.platform === "darwin" ? { type: "panel" } : {}),
+      focusable: /focus/.test(process.env.MIFRAT_BUBBLE_VARIANT || ""),
+      ...(/afm/.test(process.env.MIFRAT_BUBBLE_VARIANT || "") ? { acceptFirstMouse: true } : {}),
+      ...(process.platform === "darwin" && !/nopanel/.test(process.env.MIFRAT_BUBBLE_VARIANT || "") ? { type: "panel" } : {}),
     });
     // Clicks go through the empty part of the window to what is below.
     bubble.setIgnoreMouseEvents(true, { forward: true });
@@ -689,6 +704,7 @@ function createOverlay(deps) {
 
   ipcMain.on("bubble:action", (event, action) => {
     if (!fromOverlay(event)) return;
+    debug?.(`action ${action}`);
     // The release of a drag is not a click on the button.
     if (
       (action === "open" || action === "toggle-chat") &&
@@ -761,6 +777,7 @@ function createOverlay(deps) {
   // Dragging the button up or down the edge (or to the other side).
   ipcMain.on("bubble:drag", (event, phase) => {
     if (!bubble || event.sender !== bubble.webContents) return;
+    debug?.(`drag ${phase}`);
     if (phase === "start") {
       const point = screen.getCursorScreenPoint();
       const bounds = bubble.getBounds();
@@ -824,9 +841,30 @@ function createOverlay(deps) {
     }, 120);
   }
 
+  /** The log: each window's state when it changes, and the app coming to the front. */
+  function watchForLog() {
+    let last = "";
+    setInterval(() => {
+      const line = JSON.stringify(
+        BrowserWindow.getAllWindows().map((w) => ({
+          window: w === bubble ? "button" : w === panel ? "panel" : w === chat ? "chat" : "main",
+          shown: w.isVisible(),
+          front: w.isFocused(),
+          bounds: w.getBounds(),
+        })),
+      );
+      if (line === last) return;
+      last = line;
+      debug(`windows ${line}`);
+    }, 100).unref();
+    app.on("did-become-active", () => debug("app active"));
+    app.on("activate", () => debug("app reopen"));
+  }
+
   return {
     setMainActive,
     start() {
+      if (debug) watchForLog();
       setupTray();
       if (settings.bubble) showBubble();
     },

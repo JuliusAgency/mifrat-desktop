@@ -1,0 +1,26 @@
+# Test branch only: the floating button under a real mouse on a Mac.
+name: bubble-check
+on:
+  workflow_dispatch:
+  push:
+    branches: ["test/bubble-**"]
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: swiftc -O scripts/mouse-mac.swift -o mouse
+      - name: Drag and click the floating button
+        run: |
+          mkdir -p shots
+          SHOTS="$PWD/shots" node scripts/bubble-check.mjs "$PWD/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron" "$PWD/mouse"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
