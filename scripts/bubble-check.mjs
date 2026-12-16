@@ -113,8 +113,8 @@ try {
     if (ok === "complete") break;
   }
   await sleep(4000);
-  await scenario("behind");
-  // Closed to the menu bar: the red button hides the window.
+  // Closed to the menu bar: the red button hides the window. (Transcribe,
+  // signed out, opens Mifrat by design 15 s later, so this case runs alone.)
   await evaluate("mifrat.com", "window.close()");
   await sleep(2500);
   await scenario("closed");
