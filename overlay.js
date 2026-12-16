@@ -1,8 +1,10 @@
 // Mifrat at hand without opening the window (like Wispr Flow / Granola):
-//   - the floating button: a small Mifrat circle on the edge of the screen,
-//     above every app. Hover it for Transcribe / Ask Julius / Open Mifrat.
-//     While a meeting is transcribed it shows the clock and the latest words;
-//     when a call starts it offers to transcribe it.
+//   - the floating button: a small Mifrat circle, above every app, wherever
+//     the person drags it. Hover it for Transcribe / Ask Julius / Open Mifrat
+//     (and Note this, in a meeting). Everything else comes out of it as a
+//     short chip that leaves by itself: a task or a note Julius heard in the
+//     meeting, an offer to transcribe a call, Julius's answer, dictation's
+//     notices. Dictation shows inside the button (the voice, then writing).
 //   - the tray icon (menu bar on a Mac, by the clock on Windows): hovering
 //     it opens the same quick panel; right-click for the menu.
 //   - the quick chat: a small Julius window with a project picker
@@ -50,9 +52,12 @@ const debug = process.env.MIFRAT_OVERLAY_LOG
   : null;
 
 const BUBBLE_W = 460;
-// Tall enough for a card above the button and the actions below it, so the
-// button itself never moves when they come and go.
-const BUBBLE_H = 300;
+// Tall enough for a few chips and the menu beside the button, so the button
+// itself never moves when they come and go.
+const BUBBLE_H = 400;
+/** The round button: its size, and its gap from its side of the window. */
+const CIRCLE = 38;
+const CIRCLE_GAP = 6;
 const PANEL_W = 300;
 const PANEL_H = 214;
 const EDGE = 8;
@@ -83,6 +88,12 @@ const STRINGS = {
     stillRunning: "Mifrat is still running",
     stillRunningBody:
       "Open it from the floating button or the Mifrat icon by the clock.",
+    noteThis: "Note this",
+    noted: "Noted",
+    onButton: "On the floating button",
+    showMarks: "Tasks and notes from the meeting",
+    showWords: "Live words",
+    showAnswers: "Julius's answers",
     tooltip: "Mifrat: hover for Transcribe and Ask Julius",
   },
   he: {
@@ -109,6 +120,12 @@ const STRINGS = {
     quit: "יציאה מ-Mifrat",
     stillRunning: "Mifrat עדיין פועלת",
     stillRunningBody: "אפשר לפתוח אותה מהכפתור הצף או מסמל Mifrat ליד השעון.",
+    noteThis: "לסמן את זה",
+    noted: "סומן",
+    onButton: "על הכפתור הצף",
+    showMarks: "משימות והערות מהפגישה",
+    showWords: "המילים בזמן אמת",
+    showAnswers: "התשובות של Julius",
     tooltip: "Mifrat: העבירו את העכבר לתמלול ולשאלה ל-Julius",
   },
   ru: {
@@ -135,6 +152,12 @@ const STRINGS = {
     quit: "Выйти из Mifrat",
     stillRunning: "Mifrat продолжает работать",
     stillRunningBody: "Откройте его с плавающей кнопки или значка Mifrat у часов.",
+    noteThis: "Отметить это",
+    noted: "Отмечено",
+    onButton: "На плавающей кнопке",
+    showMarks: "Задачи и заметки со встречи",
+    showWords: "Слова в реальном времени",
+    showAnswers: "Ответы Julius",
     tooltip: "Mifrat: наведите для расшифровки и Julius",
   },
   ar: {
@@ -161,6 +184,12 @@ const STRINGS = {
     quit: "إنهاء Mifrat",
     stillRunning: "Mifrat ما زال يعمل",
     stillRunningBody: "افتحه من الزر العائم أو من أيقونة Mifrat بجانب الساعة.",
+    noteThis: "دوّن هذا",
+    noted: "تم التدوين",
+    onButton: "على الزر العائم",
+    showMarks: "المهام والملاحظات من الاجتماع",
+    showWords: "الكلمات مباشرة",
+    showAnswers: "إجابات Julius",
     tooltip: "Mifrat: مرّر المؤشر للتفريغ وسؤال Julius",
   },
   hi: {
@@ -187,6 +216,12 @@ const STRINGS = {
     quit: "Mifrat बंद करें",
     stillRunning: "Mifrat अभी भी चल रहा है",
     stillRunningBody: "इसे फ़्लोटिंग बटन या घड़ी के पास Mifrat आइकन से खोलें।",
+    noteThis: "इसे नोट करें",
+    noted: "नोट किया गया",
+    onButton: "फ़्लोटिंग बटन पर",
+    showMarks: "मीटिंग के काम और नोट",
+    showWords: "लाइव शब्द",
+    showAnswers: "Julius के जवाब",
     tooltip: "Mifrat: ट्रांसक्राइब और Julius के लिए माउस ले जाएँ",
   },
 };
@@ -211,6 +246,11 @@ function createOverlay(deps) {
     detectCalls: true,
     side: "right",
     y: -1,
+    /** The button's middle on the screen, once it was dragged somewhere. */
+    x: -1,
+    cy: -1,
+    /** What comes out of the button by itself (the tray menu). */
+    show: { marks: true, words: false, answers: true },
     closeHintShown: false,
   };
   try {
@@ -218,6 +258,7 @@ function createOverlay(deps) {
   } catch {
     /* first run */
   }
+  settings.show = { marks: true, words: false, answers: true, ...(settings.show || {}) };
   const save = () => {
     try {
       fs.writeFileSync(settingsFile, JSON.stringify(settings));
@@ -235,11 +276,13 @@ function createOverlay(deps) {
   /** What the windows show. */
   const state = {
     lang: "",
-    meeting: { phase: "idle", seconds: 0, line: "", hasSystemAudio: false },
+    meeting: { phase: "idle", seconds: 0, line: "", hasSystemAudio: false, canNote: false },
     /** @type {null | { kind: string, title: string, detail: string, path?: string }} */
     suggestion: null,
     /** A downloaded update waiting for a restart (updates.js). */
     update: "",
+    /** Dictation in the button: { phase: "listening" | "working", level, handsFree }. */
+    dictation: null,
   };
   let suggestionTimer = null;
 
@@ -253,12 +296,18 @@ function createOverlay(deps) {
   let tray = null;
   let panelWatch = null;
   let drag = null;
+  /** The side the button had in its window when the drag began. */
+  let dragSide = "right";
+  /** Where the pointer held the window when the button was pressed. */
+  let grip = null;
   let dragEndedAt = 0;
   /** Mifrat's own window is in front: the floating button steps aside. */
   let mainActive = false;
   /** The floating button's visible parts (window coordinates), from the page. */
   let hotRects = [];
   let pointerOver = false;
+  /** The part of the button the pointer is on (an index of hotRects), -1 for none. */
+  let pointerPart = -1;
   let pointerWatch = null;
 
   const icon = path.join(__dirname, "build", "icon.png");
@@ -266,11 +315,15 @@ function createOverlay(deps) {
   function payload(mode) {
     return {
       mode,
-      side: settings.side,
+      side: bubbleSide(),
       dir: ["he", "ar"].includes(lang()) ? "rtl" : "ltr",
       strings: s(),
       meeting: state.meeting,
       suggestion: mode === "bubble" ? state.suggestion : null,
+      dictation: mode === "bubble" ? state.dictation : null,
+      // Near the top of its screen the chips open below the button.
+      below: circleCentre().y - circleCentre().area.y < 150,
+      show: settings.show,
     };
   }
 
@@ -313,27 +366,71 @@ function createOverlay(deps) {
 
   // ---- The floating button ------------------------------------------------
 
-  function bubbleBounds() {
-    const display =
-      settings.y >= 0
-        ? screen.getDisplayNearestPoint({ x: 0, y: settings.y })
-        : screen.getPrimaryDisplay();
-    const area = display.workArea;
-    const y =
-      settings.y >= 0
-        ? Math.min(Math.max(settings.y, area.y), area.y + area.height - BUBBLE_H)
-        : Math.round(area.y + area.height * 0.62 - BUBBLE_H / 2);
-    const x =
-      settings.side === "left"
-        ? area.x + EDGE
-        : area.x + area.width - BUBBLE_W - EDGE;
-    return { x, y, width: BUBBLE_W, height: BUBBLE_H };
+  /**
+   * The button's middle on the screen: where it was dragged to, kept inside
+   * the screen it is on (a screen that is gone gives the nearest one), or by
+   * the right edge of the main screen before the first drag.
+   */
+  function circleCentre() {
+    const half = CIRCLE / 2;
+    const placed = settings.x >= 0 || settings.cy >= 0;
+    const area = (
+      placed
+        ? screen.getDisplayNearestPoint({ x: settings.x, y: settings.cy })
+        : screen.getPrimaryDisplay()
+    ).workArea;
+    const edge = EDGE + CIRCLE_GAP + half;
+    // Before 1.14 only the side and the window's top were kept.
+    const x = placed
+      ? settings.x
+      : settings.side === "left"
+        ? area.x + edge
+        : area.x + area.width - edge;
+    const y = placed
+      ? settings.cy
+      : settings.y >= 0
+        ? settings.y + 150
+        : Math.round(area.y + area.height * 0.62);
+    return {
+      x: Math.min(Math.max(x, area.x + edge), area.x + area.width - edge),
+      y: Math.min(Math.max(y, area.y + edge), area.y + area.height - edge),
+      area,
+    };
   }
 
+  /** The side of its screen the button is on: its chips and menu open towards the middle. */
+  function bubbleSide() {
+    const c = circleCentre();
+    return c.x < c.area.x + c.area.width / 2 ? "left" : "right";
+  }
+
+  /** The window around the button: the button in the middle of its outer side. */
+  function bubbleBounds() {
+    const c = circleCentre();
+    const out = CIRCLE / 2 + CIRCLE_GAP;
+    return {
+      x: Math.round(bubbleSide() === "left" ? c.x - out : c.x + out - BUBBLE_W),
+      y: Math.round(c.y - BUBBLE_H / 2),
+      width: BUBBLE_W,
+      height: BUBBLE_H,
+    };
+  }
+
+  /** Mifrat's own window in front hides the button, except while it shows a dictation. */
+  const steppedAside = () => mainActive && !state.dictation;
+
   function showBubble() {
-    if (mainActive) return;
+    if (steppedAside()) return;
     if (bubble && !bubble.isDestroyed()) {
-      if (!bubble.isVisible()) bubble.showInactive();
+      if (!bubble.isVisible()) {
+        // Hidden with the pointer on it, it would come back taking every
+        // click in its window: it starts again letting them through.
+        pointerOver = false;
+        pointerPart = -1;
+        bubble.setIgnoreMouseEvents(true, { forward: true });
+        bubble.webContents.send("bubble:pointer", false);
+        bubble.showInactive();
+      }
       watchPointer();
       return;
     }
@@ -352,7 +449,7 @@ function createOverlay(deps) {
     });
     bubble.webContents.on("did-finish-load", push);
     bubble.once("ready-to-show", () => {
-      if (!mainActive) bubble?.showInactive();
+      if (!steppedAside()) bubble?.showInactive();
     });
     bubble.on("closed", () => {
       bubble = null;
@@ -381,16 +478,21 @@ function createOverlay(deps) {
       const b = bubble.getBounds();
       const x = point.x - b.x;
       const y = point.y - b.y;
-      const over =
-        !!drag ||
-        hotRects.some(
-          (r) =>
-            x >= r.x - 2 && x <= r.x + r.width + 2 && y >= r.y - 2 && y <= r.y + r.height + 2,
-        );
-      if (over === pointerOver) return;
-      pointerOver = over;
-      bubble.setIgnoreMouseEvents(!over, { forward: true });
-      bubble.webContents.send("bubble:pointer", over);
+      // Which part it is on (the page tells the button from an offer's chip).
+      const part = drag
+        ? -2
+        : hotRects.findIndex(
+            (r) =>
+              x >= r.x - 2 && x <= r.x + r.width + 2 && y >= r.y - 2 && y <= r.y + r.height + 2,
+          );
+      if (part === pointerPart) return;
+      pointerPart = part;
+      const over = part !== -1;
+      if (over !== pointerOver) {
+        pointerOver = over;
+        bubble.setIgnoreMouseEvents(!over, { forward: true });
+      }
+      bubble.webContents.send("bubble:pointer", over, { x, y });
     }, 40);
   }
 
@@ -398,6 +500,7 @@ function createOverlay(deps) {
     clearInterval(pointerWatch);
     pointerWatch = null;
     pointerOver = false;
+    pointerPart = -1;
   }
 
   function setBubbleEnabled(on) {
@@ -435,6 +538,20 @@ function createOverlay(deps) {
           type: "checkbox",
           checked: settings.bubble,
           click: (item) => setBubbleEnabled(item.checked),
+        },
+        {
+          label: s().onButton,
+          enabled: settings.bubble,
+          submenu: ["marks", "words", "answers"].map((key) => ({
+            label: s()[{ marks: "showMarks", words: "showWords", answers: "showAnswers" }[key]],
+            type: "checkbox",
+            checked: !!settings.show[key],
+            click: (item) => {
+              settings.show = { ...settings.show, [key]: item.checked };
+              save();
+              push();
+            },
+          })),
         },
         {
           label: s().detectCalls,
@@ -584,7 +701,7 @@ function createOverlay(deps) {
       width,
       height,
       x:
-        settings.side === "left"
+        bubbleSide() === "left"
           ? area.x + BUBBLE_W / 3
           : area.x + area.width - width - 72,
       y: area.y + Math.round((area.height - height) / 2),
@@ -652,6 +769,7 @@ function createOverlay(deps) {
    * @param {{ kind: string, title: string, detail?: string, path?: string }} offer
    */
   function suggest(offer) {
+    if (offer.kind === "answer" && !settings.show.answers) return;
     clearTimeout(suggestionTimer);
     state.suggestion = {
       kind: offer.kind,
@@ -739,6 +857,11 @@ function createOverlay(deps) {
       case "accept":
         acceptSuggestion();
         break;
+      case "note":
+        // The page keeps the moment with the words just said, and answers
+        // with a chip ("Noted").
+        if (live && state.meeting.canNote) deps.command("meeting-note", { show: false });
+        break;
       case "dismiss":
         // "Not now" on Julius's answer: no more cards in this meeting.
         if (state.suggestion?.kind === "answer")
@@ -778,12 +901,21 @@ function createOverlay(deps) {
   ipcMain.on("bubble:drag", (event, phase) => {
     if (!bubble || event.sender !== bubble.webContents) return;
     debug?.(`drag ${phase}`);
-    if (phase === "start") {
+    if (phase === "press") {
+      // Where the pointer holds the window: taken now, before it moves.
       const point = screen.getCursorScreenPoint();
       const bounds = bubble.getBounds();
+      grip = { dx: point.x - bounds.x, dy: point.y - bounds.y, at: Date.now() };
+      return;
+    }
+    if (phase === "start") {
+      dragSide = bubbleSide();
+      const point = screen.getCursorScreenPoint();
+      const bounds = bubble.getBounds();
+      const held = grip && Date.now() - grip.at < 10_000 ? grip : null;
       drag = {
-        dx: point.x - bounds.x,
-        dy: point.y - bounds.y,
+        dx: held ? held.dx : point.x - bounds.x,
+        dy: held ? held.dy : point.y - bounds.y,
         timer: setInterval(() => {
           if (!bubble || bubble.isDestroyed()) return;
           const now = screen.getCursorScreenPoint();
@@ -799,11 +931,13 @@ function createOverlay(deps) {
       clearInterval(drag.timer);
       drag = null;
       dragEndedAt = Date.now();
+      // It stays where it was let go, on any screen. The window was moved
+      // with the button on the side it had; that side may change now.
       const bounds = bubble.getBounds();
-      const area = screen.getDisplayMatching(bounds).workArea;
-      const centre = bounds.x + BUBBLE_W / 2;
-      settings.side = centre < area.x + area.width / 2 ? "left" : "right";
-      settings.y = bounds.y;
+      const out = CIRCLE / 2 + CIRCLE_GAP;
+      settings.x = Math.round(dragSide === "left" ? bounds.x + out : bounds.x + BUBBLE_W - out);
+      settings.cy = Math.round(bounds.y + BUBBLE_H / 2);
+      settings.side = bubbleSide();
       save();
       bubble.setBounds(bubbleBounds());
       push();
@@ -824,6 +958,7 @@ function createOverlay(deps) {
     if (mainActive === !!active) return;
     mainActive = !!active;
     if (mainActive) {
+      if (state.dictation) return;
       stopPointerWatch();
       if (bubble && !bubble.isDestroyed()) bubble.hide();
       return;
@@ -897,6 +1032,45 @@ function createOverlay(deps) {
     suggest,
     clearSuggestion,
     suggestion: () => state.suggestion,
+    /**
+     * A short chip out of the button, gone by itself: a task or a note Julius
+     * heard in the meeting ("mark", when the person keeps them on), or a
+     * notice. False when there is no button to show it.
+     * @param {{ kind?: string, label?: string, text: string, ms?: number }} chip
+     */
+    chip(chip) {
+      if (!settings.bubble || !bubble || bubble.isDestroyed()) return false;
+      if (chip.kind === "mark" && !settings.show.marks) return true;
+      if (!bubble.isVisible()) return chip.kind === "mark";
+      bubble.webContents.send("bubble:chip", {
+        kind: String(chip.kind || "note").replace(/[^a-z]/g, ""),
+        label: String(chip.label || "").slice(0, 40),
+        text: String(chip.text || "").slice(0, 200),
+        ms: Math.min(Math.max(Number(chip.ms) || 6000, 1500), 20_000),
+      });
+      return true;
+    },
+    /**
+     * Dictation inside the button (dictation.js): listening with the voice's
+     * level, writing it down, or null when it is over. The button shows for
+     * it even over Mifrat's own window. False when the button is turned off
+     * (dictation.js shows its own pill then).
+     * @param {null | { phase: string, level?: number, handsFree?: boolean }} view
+     */
+    setDictation(view) {
+      if (!settings.bubble) return false;
+      const was = !!state.dictation;
+      state.dictation = view
+        ? { phase: String(view.phase), level: Number(view.level) || 0, handsFree: !!view.handsFree }
+        : null;
+      if (state.dictation) showBubble();
+      else if (was && mainActive && bubble && !bubble.isDestroyed()) {
+        stopPointerWatch();
+        bubble.hide();
+      }
+      push();
+      return true;
+    },
     detectCalls: () => settings.detectCalls,
     strings: s,
     /** The page's language ("he", "en", …), "" before the page said. */

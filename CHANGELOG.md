@@ -4,6 +4,16 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.14.0
+
+- **One small button for everything.** The floating button no longer opens wide windows. What happens comes out of it as a short chip that leaves by itself: a task, a decision or a bug Julius marked in the meeting, an offer to transcribe a call, Julius's answer.
+- **The meeting's words are off by default.** While a meeting records, the button shows a ring, not the transcript. Point at it for the clock and **Stop**. To see the words as they are said, turn on **Live words** in the Mifrat icon by the clock › **On the floating button**; **Tasks and notes from the meeting** and **Julius's answers** turn off there too.
+- **Note this.** In a meeting, point at the button and press **Note this**: the moment is kept with the words just said, under **Marked by you** on the meeting's page. Julius gives it a short title.
+- **Dictation shows inside the button.** The voice bars and the writing dots are in the button itself, not in a pill at the bottom of the screen. (With the floating button hidden, the pill is still there.)
+- **Easier to see.** The button is a solid white disc with a dark edge, so it stands out on light and dark screens alike.
+- **Put the button anywhere.** Drag it to any place on any screen and it stays there. It no longer jumps back to the edge of the main screen.
+- **Fixed:** after the button was hidden with the pointer on it, an invisible area around it could swallow clicks until the pointer crossed the button again.
+
 ## 1.13.0
 
 - **Pick the model and effort for a Claude Code or Codex chat.** Before a chat starts, the chip beside the send button chooses the model (Opus, Sonnet, GPT-5.6 Sol and the others) and its effort, from **Low** up to **Max** (**Extra high** for Codex): more effort thinks longer on a hard task. **Default** keeps the agent's own setting. Your pick is offered again in every project, separately for Claude Code and Codex, and the chat's top line shows it once the chat runs.

@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
   The floating button (?mode=bubble) and the tray icon's quick panel
-  (?mode=panel). overlay.js sends the state; the buttons go back through
-  bubblePreload.js. Local page: no network, no access to mifrat.com.
+  (?mode=panel). overlay.js sends the state and the chips; the buttons go
+  back through bubblePreload.js. Local page: no network, no access to mifrat.com.
 -->
 <html>
   <head>
@@ -67,11 +67,11 @@
       }
 
       /* ---- Floating button ---- */
-      /* The round button has a fixed place in the window (its middle); the
-         card goes above it and the caption and actions beside and below it,
-         so nothing that comes or goes ever moves the button. (Centring them
-         all together moved the button out from under the pointer, which
-         closed the actions, which moved it back: the jiggle.) */
+      /* One small round button, and nothing else at rest. What happens comes
+         out of it as short chips that leave by themselves (a task or a note
+         Julius heard, an offer, an answer); pointing at it opens its menu.
+         The button has a fixed place in the window (the middle of one side),
+         so nothing that comes or goes ever moves it. */
       .dock {
         position: absolute;
         inset: 0;
@@ -80,42 +80,26 @@
         position: absolute;
         top: calc(50% - 19px);
         right: 6px;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        /* A solid white disc with a dark edge and a light halo, in both
+           themes: it stands out on a white page and on a dark one (the glass
+           disc was nearly invisible over dark apps; owner, 2026-12-16). */
+        background: #ffffff;
+        box-shadow:
+          0 0 0 1px rgba(0, 0, 0, 0.55),
+          0 0 0 3px rgba(255, 255, 255, 0.9),
+          0 0 0 4px rgba(0, 0, 0, 0.25),
+          0 6px 18px rgba(0, 0, 0, 0.45);
+        display: grid;
+        place-items: center;
+        cursor: grab;
+        transition: transform 0.15s ease;
       }
       body.left .circle {
         right: auto;
         left: 6px;
-      }
-      .above,
-      .stack {
-        position: absolute;
-        right: 52px;
-      }
-      body.left .above,
-      body.left .stack {
-        right: auto;
-        left: 52px;
-      }
-      .above {
-        bottom: calc(50% + 26px);
-      }
-      /* Smaller, and glass rather than a white disc (owner, 2026-12-02):
-         a translucent tint with a light rim, over the screen behind it. */
-      .circle {
-        width: 38px;
-        height: 38px;
-        border-radius: 50%;
-        background: var(--glass);
-        backdrop-filter: blur(18px) saturate(180%);
-        -webkit-backdrop-filter: blur(18px) saturate(180%);
-        box-shadow:
-          inset 0 0 0 1px var(--glass-rim),
-          inset 0 1px 0 var(--glass-shine),
-          0 4px 14px rgba(0, 0, 0, 0.16);
-        display: grid;
-        place-items: center;
-        cursor: grab;
-        flex: none;
-        transition: transform 0.15s ease;
       }
       .circle:hover {
         transform: scale(1.06);
@@ -126,79 +110,226 @@
         border-radius: 6px;
         pointer-events: none;
       }
-      .circle.live::after {
-        content: "";
-        position: absolute;
-        inset: -3px;
-        border-radius: 50%;
-        border: 3px solid var(--red);
-        animation: pulse 1.6s ease-in-out infinite;
-      }
+      .circle.live::after,
       .circle.paused::after {
         content: "";
         position: absolute;
-        inset: -3px;
+        inset: -5px;
         border-radius: 50%;
-        border: 3px solid var(--soft);
+        border: 4px solid var(--red);
+        pointer-events: none;
+      }
+      .circle.live::after {
+        animation: pulse 1.6s ease-in-out infinite;
+      }
+      .circle.paused::after {
+        border-color: #6e6e73;
+      }
+      /* Something waits for an answer (a call to transcribe, Julius). */
+      .badge {
+        position: absolute;
+        top: -2px;
+        right: -2px;
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: #1d1d1f;
+        box-shadow: 0 0 0 2px #ffffff;
+        pointer-events: none;
       }
       @keyframes pulse {
         50% {
           opacity: 0.35;
         }
       }
-      @media (prefers-reduced-motion: reduce) {
-        .circle.live::after {
-          animation: none;
-        }
-      }
-      .stack {
-        top: calc(50% - 18px);
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        align-items: flex-end;
-      }
-      body.left .stack {
-        align-items: flex-start;
-      }
-      .pill {
+      /* Dictation, inside the button: the voice, then writing it down. */
+      .bars,
+      .dots {
         display: flex;
         align-items: center;
-        gap: 2px;
+        gap: 2.5px;
+        height: 20px;
+        pointer-events: none;
+      }
+      .bars i {
+        display: block;
+        width: 3px;
+        height: 4px;
+        border-radius: 2px;
+        background: #1d1d1f;
+        transition: height 70ms linear;
+      }
+      .dots {
+        gap: 4px;
+      }
+      .dots i {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #1d1d1f;
+        animation: pulse 0.9s ease-in-out infinite;
+      }
+      .dots i:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+      .dots i:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+      /* The menu and the chips each have their own fixed place beside the
+         button: the menu level with it, the chips ending level with it and
+         growing away (above the menu while it is open). A chip that comes or
+         goes never moves the menu under the pointer. */
+      .menu,
+      .chips {
+        position: absolute;
+        right: 52px;
+      }
+      body.left .menu,
+      body.left .chips {
+        right: auto;
+        left: 52px;
+      }
+      .menu {
+        top: 50%;
+        transform: translateY(-50%);
+      }
+      .chips {
+        bottom: calc(50% - 19px);
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+        pointer-events: none;
+      }
+      body.open .chips {
+        bottom: calc(50% + var(--menu-half, 90px) + 6px);
+      }
+      /* Near the top of the screen there is no room above: they go below. */
+      body.below .chips {
+        bottom: auto;
+        top: calc(50% - 19px);
+        flex-direction: column-reverse;
+      }
+      body.below.open .chips {
+        top: calc(50% + var(--menu-half, 90px) + 6px);
+      }
+      body.left .chips {
+        align-items: flex-start;
+      }
+      #chipList {
+        display: contents;
+      }
+      .chip {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        max-width: 300px;
+        padding: 6px 11px;
+        border-radius: 14px;
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 12px;
+        line-height: 1.35;
+        box-shadow: var(--shadow);
+        unicode-bidi: plaintext;
+        animation: chip-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      }
+      .chip b {
+        font-weight: 600;
+        flex: none;
+        color: var(--soft);
+      }
+      .chip span {
+        min-width: 0;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+      }
+      .chip.words span {
+        -webkit-line-clamp: 1;
+      }
+      .chip.out {
+        animation: chip-out 0.5s ease-in both;
+      }
+      .chip.offer {
+        pointer-events: auto;
+        cursor: pointer;
+        align-items: center;
+      }
+      .chip.offer span {
+        -webkit-line-clamp: 4;
+      }
+      .chip .x {
+        flex: none;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        color: var(--soft);
+        font-size: 14px;
+        line-height: 1;
+      }
+      .chip .x:hover {
+        color: var(--ink);
+        background: var(--tint);
+      }
+      @keyframes chip-in {
+        from {
+          opacity: 0;
+          transform: translateX(14px) scale(0.92);
+        }
+      }
+      body.left .chip {
+        animation-name: chip-in-left;
+      }
+      @keyframes chip-in-left {
+        from {
+          opacity: 0;
+          transform: translateX(-14px) scale(0.92);
+        }
+      }
+      @keyframes chip-out {
+        to {
+          opacity: 0;
+          transform: translateY(-6px);
+        }
+      }
+      body.left .chip.out {
+        animation-name: chip-out;
+      }
+      .menu {
+        pointer-events: auto;
+        min-width: 172px;
         padding: 4px;
-        border-radius: 999px;
+        border-radius: 14px;
         background: var(--surface);
         box-shadow: var(--shadow);
         white-space: nowrap;
       }
-      .pill button {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        height: 32px;
-        padding: 0 12px;
-        border-radius: 999px;
-      }
-      .pill button:hover {
-        background: var(--tint);
-      }
-      .pill .rec {
-        color: #fff;
-        background: var(--red);
-      }
-      .pill .rec:hover {
-        background: #b91c1c;
-      }
-      .caption {
+      .menu button {
         display: flex;
         align-items: center;
         gap: 8px;
-        max-width: 380px;
-        padding: 8px 12px;
-        border-radius: 14px;
-        background: var(--surface);
-        box-shadow: var(--shadow);
-        cursor: pointer;
+        width: 100%;
+        height: 32px;
+        padding: 0 10px;
+        border-radius: 10px;
+        text-align: start;
+      }
+      .menu button:hover {
+        background: var(--tint);
+      }
+      .menu .rec {
+        color: var(--red);
+      }
+      .menu .status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 28px;
+        padding: 0 10px;
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
       }
       .dot {
         width: 8px;
@@ -210,11 +341,6 @@
       .paused .dot {
         background: var(--soft);
       }
-      .clock {
-        font-variant-numeric: tabular-nums;
-        font-weight: 600;
-        flex: none;
-      }
       .line {
         min-width: 0;
         overflow: hidden;
@@ -223,57 +349,13 @@
         color: var(--soft);
         unicode-bidi: plaintext;
       }
-      .caption.open {
-        align-items: flex-start;
-        width: 380px;
-      }
-      .caption.open .dot {
-        margin-top: 5px;
-      }
-      .caption.open .line {
-        white-space: normal;
-        display: -webkit-box;
-        -webkit-line-clamp: 5;
-        -webkit-box-orient: vertical;
-        color: var(--ink);
-        line-height: 1.4;
-      }
-      .card {
-        width: 300px;
-        padding: 12px;
-        border-radius: 14px;
-        background: var(--surface);
-        box-shadow: var(--shadow);
-      }
-      /* Julius's answer in a meeting: ink, not the recording red. */
-      .card.answer .primary {
-        background: #1d1d1f;
-      }
-      .card.answer .primary:hover {
-        background: #000000;
-      }
-      .card h3 {
-        margin: 0;
-        font-size: 13px;
-        font-weight: 600;
-      }
-      .card p {
-        margin: 2px 0 10px;
-        color: var(--soft);
-      }
-      .actions {
-        display: flex;
-        gap: 6px;
-      }
-      .actions button {
-        height: 30px;
-        padding: 0 12px;
-        border-radius: 999px;
-        background: var(--tint);
-      }
-      .actions .primary {
-        background: var(--red);
-        color: #fff;
+      @media (prefers-reduced-motion: reduce) {
+        .circle.live::after,
+        .chip,
+        .chip.out,
+        .dots i {
+          animation: none;
+        }
       }
 
       /* ---- Tray panel ---- */
@@ -337,25 +419,32 @@
   <body>
     <div class="dock" id="dock">
       <div class="circle" id="circle" title="Mifrat">
-        <img src="build/icon.png" alt="" />
+        <img src="build/icon.png" alt="" id="logo" />
+        <span class="bars hidden" id="bars"></span>
+        <span class="dots hidden" id="dots"><i></i><i></i><i></i></span>
+        <span class="badge hidden" id="badge"></span>
       </div>
-      <div class="above">
-        <div class="card hidden" id="card">
-          <h3 id="cardTitle"></h3>
-          <p id="cardDetail"></p>
-          <div class="actions">
-            <button class="primary" id="cardAccept"></button>
-            <button id="cardDismiss"></button>
+      <div class="chips" id="chips">
+        <div id="chipList"></div>
+        <div class="chip offer hidden" id="offer">
+          <b id="offerLabel"></b>
+          <span id="offerText"></span>
+          <button class="x" id="offerDismiss">×</button>
+        </div>
+      </div>
+      <div class="menu hidden" id="menu">
+          <div class="status hidden" id="status">
+            <span class="dot"></span>
+            <span id="clock">00:00</span>
           </div>
-        </div>
-      </div>
-      <div class="stack" id="stack">
-        <div class="caption hidden" id="caption">
-          <span class="dot"></span>
-          <span class="clock" id="clock">00:00</span>
-          <span class="line" id="line"></span>
-        </div>
-        <div class="pill hidden" id="pill">
+          <button class="hidden" id="acceptBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <span id="acceptLabel"></span>
+          </button>
+          <button class="hidden" id="noteBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
+            <span id="noteLabel"></span>
+          </button>
           <button id="meetingBtn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="micIcon"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
             <svg viewBox="0 0 24 24" fill="currentColor" class="hidden" id="stopIcon"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
@@ -367,9 +456,8 @@
           </button>
           <button id="openBtn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
-            <span id="openLabel"></span>
-          </button>
-        </div>
+          <span id="openLabel"></span>
+        </button>
       </div>
     </div>
 
@@ -392,11 +480,20 @@
       let current = null;
       /** The pointer is on the button's parts (overlay.js watches it). */
       let hovering = false;
-      /** The actions opened with a click: they stay while the pointer is near. */
+      /** The menu opened with a click: it stays while the pointer is near. */
       let pinned = false;
-      /** The caption opened to the last few lines. */
-      let expanded = false;
       let collapseTimer = null;
+      /** The pointer is on some part, and on the offer's chip (which does not open the menu). */
+      let over = false;
+      let onOffer = false;
+      /** The offer's words show for a moment; then only the dot on the button. */
+      let offerKey = "";
+      let offerFresh = false;
+      let offerTimer = null;
+      /** The words already shown as chips (the "Live words" setting). */
+      let wordsSeen = "";
+      let voice = 0;
+      let frame = 0;
 
       const clock = (sec) => {
         const h = Math.floor(sec / 3600);
@@ -404,35 +501,131 @@
         const s = String(sec % 60).padStart(2, "0");
         return h ? `${h}:${m}:${s}` : `${m}:${s}`;
       };
+      // The newest words matter: a long line keeps its end.
+      const tail = (text, max) => {
+        if (text.length <= max) return text;
+        const cut = text.slice(-max);
+        const space = cut.indexOf(" ");
+        return "…" + (space > 0 && space < 20 ? cut.slice(space + 1) : cut);
+      };
+
+      const BARS = 5;
+      for (let i = 0; i < BARS; i += 1) $("bars").appendChild(document.createElement("i"));
+      function drawBars() {
+        frame += 1;
+        const nodes = $("bars").children;
+        for (let i = 0; i < nodes.length; i += 1) {
+          const shape = 1 - Math.abs(i - (BARS - 1) / 2) / BARS;
+          const wobble = 0.6 + 0.4 * Math.sin(frame / 3 + i * 1.7);
+          nodes[i].style.height = `${(4 + Math.min(14, voice * 40 * shape * wobble)).toFixed(1)}px`;
+        }
+        if (current?.dictation?.phase === "listening") requestAnimationFrame(drawBars);
+      }
+
+      /**
+       * A chip leaves the button and goes by itself.
+       * @param {{ kind?: string, label?: string, text: string, ms?: number }} chip
+       */
+      function addChip({ kind = "note", label = "", text, ms = 6000 }) {
+        if (mode !== "bubble" || !text) return;
+        const node = document.createElement("div");
+        node.className = `chip ${kind}`;
+        if (label) node.appendChild(Object.assign(document.createElement("b"), { textContent: label }));
+        node.appendChild(Object.assign(document.createElement("span"), { textContent: text }));
+        const box = $("chipList");
+        box.appendChild(node);
+        while (box.children.length > 3) box.firstChild.remove();
+        setTimeout(() => {
+          node.classList.add("out");
+          setTimeout(() => {
+            node.remove();
+            requestAnimationFrame(reportRects);
+          }, 500);
+        }, ms);
+      }
+
+      /** The words said since the last look, as one short chip. */
+      function wordsChip(line) {
+        if (!line || line === wordsSeen) return;
+        let fresh = line;
+        // The new line usually carries on the old one: keep what was added.
+        for (let n = Math.min(wordsSeen.length, line.length); n > 8; n -= 1)
+          if (line.startsWith(wordsSeen.slice(-n))) {
+            fresh = line.slice(n);
+            break;
+          }
+        wordsSeen = line;
+        fresh = fresh.trim();
+        if (fresh.length > 1) addChip({ kind: "words", text: tail(fresh, 70), ms: 2600 });
+      }
 
       function render() {
         if (!current) return;
-        const { strings: t, meeting, suggestion, side, dir } = current;
+        const { strings: t, meeting, suggestion, side, dir, dictation, show, below } = current;
         document.documentElement.dir = dir;
         document.body.classList.toggle("left", side === "left");
+        document.body.classList.toggle("below", !!below);
         const live = meeting.phase === "recording" || meeting.phase === "paused";
-        // The newest words matter: a long line keeps its end.
-        const tail = (text, max) => {
-          if (text.length <= max) return text;
-          const cut = text.slice(-max);
-          const space = cut.indexOf(" ");
-          return "…" + (space > 0 && space < 20 ? cut.slice(space + 1) : cut);
-        };
-        const line = meeting.line
-          ? tail(meeting.line, mode === "panel" ? 90 : expanded ? 240 : 60)
-          : meeting.phase === "paused"
-            ? t.paused
-            : t.listening;
+        const open = hovering || pinned;
 
-        // Floating button
-        $("circle").classList.toggle("live", meeting.phase === "recording");
-        $("circle").classList.toggle("paused", meeting.phase === "paused");
-        $("caption").classList.toggle("hidden", !live);
-        $("caption").classList.toggle("paused", meeting.phase === "paused");
-        $("caption").classList.toggle("open", live && expanded);
+        // The button itself.
+        const speaking = dictation?.phase === "listening";
+        const writing = dictation?.phase === "working";
+        $("circle").classList.toggle("live", meeting.phase === "recording" || speaking);
+        $("circle").classList.toggle("paused", meeting.phase === "paused" && !speaking);
+        $("logo").classList.toggle("hidden", speaking || writing);
+        $("bars").classList.toggle("hidden", !speaking);
+        $("dots").classList.toggle("hidden", !writing);
+        $("badge").classList.toggle("hidden", !suggestion);
+
+        // An offer or Julius's answer: its words for a moment (an answer for
+        // as long as it is there), then on pointing at the button.
+        const key = suggestion ? `${suggestion.kind}|${suggestion.title}|${suggestion.detail}` : "";
+        if (key !== offerKey) {
+          offerKey = key;
+          clearTimeout(offerTimer);
+          offerFresh = !!suggestion;
+          if (suggestion && suggestion.kind !== "answer")
+            offerTimer = setTimeout(() => {
+              offerFresh = false;
+              draw();
+            }, 7000);
+        }
+        const answer = suggestion?.kind === "answer";
+        $("offer").classList.toggle("hidden", !suggestion || !(offerFresh || open || onOffer));
+        if (suggestion) {
+          $("offerLabel").textContent = answer ? t.juliusAnswer : "";
+          $("offerLabel").classList.toggle("hidden", !answer);
+          $("offerText").textContent = answer
+            ? `${suggestion.title} ${suggestion.detail}`.trim()
+            : `${suggestion.title}. ${suggestion.detail}`;
+          $("offerDismiss").title = suggestion.kind === "call-ended" ? t.keepGoing : t.notNow;
+        }
+
+        // The menu.
+        $("menu").classList.toggle("hidden", !open);
+        document.body.classList.toggle("open", open);
+        $("menu").classList.toggle("paused", meeting.phase === "paused");
+        $("status").classList.toggle("hidden", !live);
         $("clock").textContent = clock(meeting.seconds || 0);
-        $("line").textContent = line;
-        $("pill").classList.toggle("hidden", !(hovering || pinned));
+        $("acceptBtn").classList.toggle("hidden", !suggestion);
+        if (suggestion)
+          $("acceptLabel").textContent =
+            suggestion.kind === "call-ended"
+              ? t.stop
+              : answer
+                ? t.openChat || t.askJulius
+                : suggestion.kind === "meeting-saved"
+                  ? t.openMifrat
+                  : t.start;
+        // Only when the page can keep a note (it says so with the meeting).
+        $("noteBtn").classList.toggle("hidden", !(live && meeting.canNote));
+        $("noteLabel").textContent = t.noteThis;
+        // One Transcribe at a time: the offer's own button starts it.
+        $("meetingBtn").classList.toggle(
+          "hidden",
+          !!suggestion && !live && suggestion.kind !== "answer" && suggestion.kind !== "meeting-saved",
+        );
         $("meetingBtn").classList.toggle("rec", live);
         $("micIcon").classList.toggle("hidden", live);
         $("stopIcon").classList.toggle("hidden", !live);
@@ -440,27 +633,18 @@
         $("chatLabel").textContent = t.askJulius;
         $("openLabel").textContent = t.openMifrat;
 
-        $("card").classList.toggle("hidden", !suggestion);
-        if (suggestion) {
-          $("cardTitle").textContent = suggestion.title;
-          $("cardDetail").textContent = suggestion.detail;
-          $("cardAccept").textContent =
-            suggestion.kind === "call-ended"
-              ? t.stop
-              : suggestion.kind === "answer"
-                ? t.openChat || t.askJulius
-                : suggestion.kind === "meeting-saved"
-                  ? t.openMifrat
-                  : t.start;
-          $("cardDismiss").textContent =
-            suggestion.kind === "call-ended" ? t.keepGoing : t.notNow;
-          $("card").classList.toggle("answer", suggestion.kind === "answer");
-        }
+        // The chips sit above the menu, whatever its height is now.
+        if (open)
+          document.body.style.setProperty("--menu-half", `${Math.ceil($("menu").offsetHeight / 2)}px`);
+
+        if (mode === "bubble" && live && show?.words) wordsChip(meeting.line || "");
+        if (!live) wordsSeen = "";
 
         // Tray panel
+        const line = meeting.line ? tail(meeting.line, 90) : meeting.phase === "paused" ? t.paused : t.listening;
         $("sheetStatus").textContent = live ? clock(meeting.seconds || 0) : "";
         $("sheetLine").textContent = live ? line : "";
-        $("sheetLine").classList.toggle("hidden", !live);
+        $("sheetLine").classList.toggle("hidden", !live || !(show?.words || !meeting.line));
         $("sheetMeeting").textContent = live ? t.stop : t.transcribe;
         $("sheetMeeting").classList.toggle("rec", live);
         $("sheetChat").textContent = t.askJulius;
@@ -468,11 +652,11 @@
       }
 
       // The parts that take the pointer, for overlay.js (the rest of the
-      // window lets clicks through to the app below).
+      // window, the chips included, lets clicks through to the app below).
       let reported = "";
       function reportRects() {
         if (mode !== "bubble") return;
-        const rects = ["circle", "card", "caption", "pill"]
+        const rects = ["circle", "offer", "menu"]
           .map((id) => $(id))
           .filter((node) => !node.classList.contains("hidden"))
           .map((node) => {
@@ -491,23 +675,47 @@
       };
 
       window.bubble.onState((state) => {
+        const before = current?.dictation?.phase;
         current = state;
-        if (!["recording", "paused"].includes(state.meeting?.phase)) expanded = false;
+        voice = Math.max(0, Math.min(1, Number(state.dictation?.level) || 0));
         draw();
+        if (state.dictation?.phase === "listening" && before !== "listening")
+          requestAnimationFrame(drawBars);
+      });
+      window.bubble.onChip?.((chip) => {
+        addChip(chip || {});
+        requestAnimationFrame(reportRects);
       });
 
-      // Pointing at the button opens its actions; they close a moment after
-      // the pointer leaves (a click on the button keeps them a little longer).
+      // Pointing at the button opens its menu; it closes a moment after the
+      // pointer leaves (a click on the button keeps it a little longer).
       if (mode === "bubble") {
-        window.bubble.onPointer((over) => {
+        // The menu opens from the button (and stays from the menu itself),
+        // not from the offer's chip: opening it would move that chip from
+        // under the pointer.
+        const openMenu = () => {
+          if (onOffer || hovering) return;
+          hovering = true;
+          draw();
+        };
+        window.bubble.onPointer((now, point) => {
+          over = now;
           clearTimeout(collapseTimer);
           if (over) {
-            if (!hovering) {
-              hovering = true;
-              draw();
-            }
+            // Which part, from where the pointer is (overlay.js says): the
+            // page's own hover is late while the window lets the pointer through.
+            const r = $("offer").getBoundingClientRect();
+            onOffer =
+              !!point &&
+              r.width > 0 &&
+              point.x >= r.x - 2 &&
+              point.x <= r.right + 2 &&
+              point.y >= r.y - 2 &&
+              point.y <= r.bottom + 2;
+            openMenu();
             return;
           }
+          onOffer = false;
           collapseTimer = setTimeout(
             () => {
               hovering = false;
@@ -518,13 +726,15 @@
           );
         });
 
-        // Drag the circle to move the button; a click shows its actions
-        // (Transcribe, Ask Julius, Open Mifrat): nothing opens by itself.
+        // Drag the circle to put the button anywhere; a click shows its menu:
+        // nothing opens by itself.
         let press = null;
         $("circle").addEventListener("pointerdown", (event) => {
           if (event.button !== 0) return;
           press = { x: event.screenX, y: event.screenY, dragging: false };
           $("circle").setPointerCapture(event.pointerId);
+          // Where the pointer holds the button, before it moves.
+          window.bubble.drag("press");
         });
         $("circle").addEventListener("pointermove", (event) => {
           if (!press || press.dragging) return;
@@ -570,13 +780,13 @@
       $("meetingBtn").onclick = act("toggle-meeting");
       $("chatBtn").onclick = act("chat");
       $("openBtn").onclick = act("open");
-      // The live line opens to the last few lines, here (not in Mifrat).
-      $("caption").onclick = () => {
-        expanded = !expanded;
-        draw();
+      $("noteBtn").onclick = act("note");
+      $("acceptBtn").onclick = act("accept");
+      $("offer").onclick = () => window.bubble.action("accept");
+      $("offerDismiss").onclick = (event) => {
+        event.stopPropagation();
+        window.bubble.action("dismiss");
       };
-      $("cardAccept").onclick = () => window.bubble.action("accept");
-      $("cardDismiss").onclick = () => window.bubble.action("dismiss");
       $("sheetMeeting").onclick = () => window.bubble.action("toggle-meeting");
       $("sheetChat").onclick = () => window.bubble.action("chat");
       $("sheetOpen").onclick = () => window.bubble.action("open");

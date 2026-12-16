@@ -87,13 +87,24 @@ if (TRUSTED.has(location.origin)) {
      * The meeting's phase, clock and latest words, for the floating button
      * and the tray panel (1.3.0).
      */
-    meetingState: ({ phase, seconds, line, hasSystemAudio } = {}) =>
+    meetingState: ({ phase, seconds, line, hasSystemAudio, canNote } = {}) =>
       ipcRenderer.send("mifrat:meeting-state", {
         phase: String(phase || "idle"),
         seconds: Number(seconds) || 0,
         line: String(line || ""),
         hasSystemAudio: !!hasSystemAudio,
+        canNote: !!canNote,
         lang: String(document.documentElement.lang || ""),
+      }),
+    /**
+     * A task or a note heard in the meeting, or the person's own note
+     * (1.14.0): the floating button shows it as a short chip. `label` is its
+     * kind in the person's language ("Task", "Decision", "Noted").
+     */
+    meetingMark: ({ label, text } = {}) =>
+      ipcRenderer.send("mifrat:meeting-mark", {
+        label: String(label || ""),
+        text: String(text || ""),
       }),
     /** A meeting is due: the floating button offers to transcribe it. */
     suggestMeeting: ({ kind, title, detail, path } = {}) =>
