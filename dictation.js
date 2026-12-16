@@ -3,7 +3,8 @@
 // terminal). Mifrat's own page records and writes the text down (the
 // web app's DesktopDictation: the microphone, Mifrat's transcription, and a
 // light clean-up of fillers and self-corrections); this module watches the
-// key, shows the pill and pastes the result.
+// key, shows it in the floating button (overlay.js; its own pill when the
+// button is turned off) and pastes the result.
 //
 // The key: a small native helper (native/keys-win.cs, native/keys-mac.swift)
 // reports when the dictation key is pressed and let go, and types the paste
@@ -120,7 +121,10 @@ const STRINGS = {
  *   lang: () => string,
  *   command: (command: object) => void,
  *   rebuildMenu: () => void,
- * }} deps
+ *   button?: (view: null | { phase: string, level: number, handsFree: boolean }) => boolean,
+ *   chip?: (chip: { kind: string, text: string, ms?: number }) => boolean,
+ * }} deps `button` shows a dictation inside the floating button and `chip`
+ *   a notice out of it; each answers false when there is no button.
  */
 function createDictation(deps) {
   const settingsFile = path.join(app.getPath("userData"), "dictation.json");
@@ -220,8 +224,28 @@ function createDictation(deps) {
     return pill;
   }
 
+  /** The dictation whose "to finish" hint was shown already. */
+  let hinted = "";
+
   /** @param {{ phase: string, text?: string, hint?: string }} view */
   function showPill(view, { hideAfter = 0 } = {}) {
+    // In the floating button when there is one: the voice and the writing
+    // inside it, a notice or a hint as a chip out of it.
+    if (view.phase === "notice") {
+      deps.button?.(null);
+      if (deps.chip?.({ kind: "notice", text: String(view.text || ""), ms: hideAfter || 2600 })) {
+        if (pill && !pill.isDestroyed()) pill.hide();
+        return;
+      }
+    } else if (
+      deps.button?.({ phase: view.phase, level: run.level, handsFree: run.handsFree })
+    ) {
+      if (view.hint && hinted !== run.id) {
+        hinted = run.id;
+        deps.chip?.({ kind: "notice", text: view.hint, ms: 4000 });
+      }
+      return;
+    }
     const w = pillWindow();
     clearTimeout(pillHide);
     // On the screen with the pointer: where the person is working.
@@ -246,6 +270,7 @@ function createDictation(deps) {
   }
 
   function hidePill() {
+    deps.button?.(null);
     clearTimeout(pillHide);
     if (!pill || pill.isDestroyed()) return;
     pill.webContents.send("dictation:state", { phase: "idle" });

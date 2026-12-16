@@ -9,6 +9,7 @@ const ACTIONS = new Set([
   "chat",
   "toggle-chat",
   "accept",
+  "note",
   "dismiss",
   "menu",
   "hide",
@@ -29,10 +30,17 @@ contextBridge.exposeInMainWorld("bubble", {
         height: Number(r?.height) || 0,
       })),
     ),
-  /** The pointer came onto (true) or left (false) those parts. */
+  /**
+   * The pointer came onto one of those parts (true, with where it is in the
+   * window), moved to another of them, or left them (false).
+   */
   onPointer: (listener) =>
-    ipcRenderer.on("bubble:pointer", (_event, over) => listener(!!over)),
-  drag: (phase) => ipcRenderer.send("bubble:drag", phase === "start" ? "start" : "end"),
+    ipcRenderer.on("bubble:pointer", (_event, over, point) => listener(!!over, point || null)),
+  drag: (phase) =>
+    ipcRenderer.send("bubble:drag", ["press", "start"].includes(phase) ? phase : "end"),
+  /** A chip to show for a moment: { kind, label, text, ms }. */
+  onChip: (listener) =>
+    ipcRenderer.on("bubble:chip", (_event, chip) => listener(chip)),
   onState: (listener) =>
     ipcRenderer.on("bubble:state", (_event, state) => listener(state)),
 });

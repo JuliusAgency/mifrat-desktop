@@ -623,9 +623,24 @@ function setupBridge() {
         seconds: Math.max(0, Math.floor(Number(update?.seconds) || 0)),
         line: String(update?.line || "").slice(-240),
         hasSystemAudio: !!update?.hasSystemAudio,
+        // The page can keep the person's own note of a moment (Note this).
+        canNote: !!update?.canNote,
       },
       String(update?.lang || "").slice(0, 5),
     );
+  });
+
+  // A task or a note Julius heard in the meeting, or the person's own
+  // "Note this": a short chip out of the floating button.
+  ipcMain.on("mifrat:meeting-mark", (event, mark) => {
+    if (!trusted(event) || !overlay) return;
+    const text = String(mark?.text || "").trim();
+    if (!text) return;
+    overlay.chip({
+      kind: "mark",
+      label: String(mark?.label || "").slice(0, 40),
+      text: text.slice(0, 200),
+    });
   });
 
   // A meeting reminder (the floating button offers to transcribe it), or a
@@ -1002,6 +1017,8 @@ app.whenReady().then(() => {
     lang: () => overlay?.lang() || "",
     command: sendDictation,
     rebuildMenu: () => overlay?.rebuildTrayMenu(),
+    button: (view) => overlay?.setDictation(view) ?? false,
+    chip: (chip) => overlay?.chip(chip) ?? false,
   });
   overlay.start();
   dictation.start();
