@@ -11,13 +11,13 @@ const [electron, mouse] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sh = (cmd) => {
   try {
-    return execFileSync("sh", ["-c", cmd], { encoding: "utf8" }).trim();
+    return execFileSync("sh", ["-c", cmd], { encoding: "utf8", timeout: 20000 }).trim();
   } catch (error) {
     return `ERR ${String(error.message).slice(0, 120)}`;
   }
 };
 const front = () => sh("lsappinfo info -only name $(lsappinfo front)");
-const click = (steps) => execFileSync(mouse, [steps]);
+const click = (steps) => execFileSync(mouse, [steps], { timeout: 30000 });
 const port = 9311;
 
 async function evaluate(match, expression) {
@@ -36,6 +36,7 @@ async function evaluate(match, expression) {
       }
     };
     ws.onerror = () => resolve(null);
+    setTimeout(() => resolve(null), 6000);
   });
 }
 
@@ -122,6 +123,7 @@ try {
   console.log("ERROR", error.message);
 }
 child.kill("SIGKILL");
+setTimeout(() => process.exit(0), 3000).unref();
 console.log("\nSUMMARY");
 for (const r of results)
   console.log(
