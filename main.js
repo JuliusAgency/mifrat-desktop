@@ -145,6 +145,9 @@ function showWindow() {
   overlay?.releaseMain();
   if (win.isMinimized()) win.restore();
   win.show();
+  // macOS brings the window forward but leaves another app active when
+  // Mifrat asks from the background (Open Mifrat on the floating button).
+  if (process.platform === "darwin") app.focus({ steal: true });
   win.focus();
 }
 

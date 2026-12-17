@@ -337,7 +337,9 @@ function createOverlay(deps) {
     }
     if (hold) {
       // In front already (the button shows a dictation over it): left alone.
-      if (mainHeld || main.isFocused()) return;
+      // By what its focus and blur events said: on a Mac the window can still
+      // answer "focused" while another app is the active one.
+      if (mainHeld || mainActive) return;
       main.setFocusable(false);
       mainHeld = true;
       return;
