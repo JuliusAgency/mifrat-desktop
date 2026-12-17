@@ -141,6 +141,8 @@ const sitePath = (value) =>
 
 function showWindow() {
   if (!win) return createWindow({ show: true });
+  // The floating button may be holding it back from the focus (overlay.js).
+  overlay?.releaseMain();
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -1008,6 +1010,7 @@ app.whenReady().then(() => {
     isMifrat,
     guardContents,
     showMain: showWindow,
+    mainWindow: () => win,
     command: sendCommand,
     openPath: (target) => openPath(target),
     restartToUpdate: () => updates?.restart(),
@@ -1036,7 +1039,11 @@ app.whenReady().then(() => {
   // ready-to-show fires for a hidden window too.
   win.once("ready-to-show", () => setTimeout(setupUpdates, 3000));
   // The Dock icon (or a second launch) brings the window back.
-  app.on("activate", showWindow);
+  // Not when a press on the floating button made Mifrat the active app (Mac):
+  // nothing on the button opens Mifrat except Open Mifrat.
+  app.on("activate", () => {
+    if (!overlay?.engaged()) showWindow();
+  });
 });
 
 app.on("before-quit", (event) => {

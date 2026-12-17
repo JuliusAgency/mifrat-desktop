@@ -79,6 +79,9 @@ async function scenario(name) {
   out.dragMoved = moved ? `${cx(moved.bounds) - x},${cy(moved.bounds) - y}` : "gone";
   out.mainShownAfterDrag = !!main().shown;
   out.mainFrontAfterDrag = !!main().front;
+  out.mainFocusableDuringDrag = lines().slice(mark).filter((l) => l.includes(" windows ")).some((l) => /"window":"main"[^}]*"focusable":false/.test(l));
+  click("move 300 700;sleep 1000");
+  out.mainFocusableAfterDragLeave = main().focusable;
   out.frontAfterDrag = front();
   sh(`screencapture -x ${path.join(shots, `${name}-2-after-drag.png`)}`);
 
@@ -90,10 +93,10 @@ async function scenario(name) {
   y = cy(button.bounds);
   mark = lines().length;
   click(`move ${x - 150} ${y + 120};sleep 200;glide ${x} ${y} 10;sleep 700;down;sleep 80;up;sleep 800`);
-  out.afterButtonClick = { events: since(mark).join(" | "), mainShown: !!main().shown, front: front() };
+  out.afterButtonClick = { events: since(mark).join(" | "), mainShown: !!main().shown, mainFront: !!main().front, mainFocusableWhilePointerOn: main().focusable, front: front() };
   const menu = await evaluate(
     "bubble.html",
-    `(() => { const m = document.getElementById("menu"); const r = document.getElementById("meetingBtn").getBoundingClientRect(); return JSON.stringify({ open: !m.classList.contains("hidden"), x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()`,
+    `(() => { const m = document.getElementById("menu"); const r = document.getElementById("openBtn").getBoundingClientRect(); return JSON.stringify({ open: !m.classList.contains("hidden"), x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()`,
   );
   out.menu = menu;
   const at = JSON.parse(menu || "{}");
@@ -102,6 +105,9 @@ async function scenario(name) {
   out.mainShownAfterClick = !!main().shown;
   out.mainFrontAfterClick = !!main().front;
   out.frontAfterClick = front();
+  out.mainFocusableAfterOpen = main().focusable;
+  click("move 300 700;sleep 1200");
+  out.mainFocusableAfterLeave = main().focusable;
   sh(`screencapture -x ${path.join(shots, `${name}-3-after-click.png`)}`);
   results.push(out);
   console.log(JSON.stringify(out, null, 2));
@@ -116,9 +122,7 @@ try {
   await sleep(4000);
   // Closed to the menu bar: the red button hides the window. (Transcribe,
   // signed out, opens Mifrat by design 15 s later, so this case runs alone.)
-  await evaluate("mifrat.com", "window.close()");
-  await sleep(2500);
-  await scenario("closed");
+  await scenario("behind");
 } catch (error) {
   console.log("ERROR", error.message);
 }
