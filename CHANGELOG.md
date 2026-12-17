@@ -4,6 +4,14 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.15.0
+
+- **A rail on the side of the screen.** The floating button is now a black rail docked to the side of the screen, with Julius, the meeting and dictation, each a round button with a ring and a word under it. Point at one and its card slides out: ask Julius or open Mifrat, transcribe or stop with the clock, see your dictation key. Click a button (or the pin) to keep its card open.
+- **Rings that show what is going on.** The meeting ring goes round in red while it records, with the clock under it; the dictation ring moves with your voice, then turns while the text is written; Julius's ring fills when an answer waits.
+- **Settings on the gear.** The gear below the rail holds Dictate anywhere, Offer to transcribe calls, and what comes out of the rail.
+- **Drag it to either side.** Drag the rail up or down, or across: it docks to the nearer side of the screen you let it go on. Dragging never opens Mifrat.
+- **Dictation on a Mac tells you what is missing.** A red dot on the dictation button means macOS still needs Input Monitoring (to hear the key) or Accessibility (to type the text); the card names it and **Open settings** goes straight there. A permission given after Mifrat started now works without restarting dictation, and a paste refused before is tried again.
+
 ## 1.14.1
 
 - **Mac: the floating button no longer brings Mifrat to the front.** With Mifrat open on another screen, pressing or dragging the button made Mifrat's window take the focus, and the button hid under the pointer before a drag could start. Now the button moves, its menu opens, and Mifrat stays where it is until you press **Open Mifrat**.

@@ -51,16 +51,15 @@ const debug = process.env.MIFRAT_OVERLAY_LOG
     }
   : null;
 
-const BUBBLE_W = 460;
-// Tall enough for a few chips and the menu beside the button, so the button
-// itself never moves when they come and go.
-const BUBBLE_H = 400;
-/** The round button: its size, and its gap from its side of the window. */
-const CIRCLE = 38;
-const CIRCLE_GAP = 6;
+/**
+ * The floating rail's window: the rail sits flush with the screen's side, and
+ * the rest of the window is room for its cards (they open towards the middle
+ * of the screen). Only the parts the page reports take the pointer.
+ */
+const BUBBLE_W = 430;
+const BUBBLE_H = 600;
 const PANEL_W = 300;
 const PANEL_H = 214;
-const EDGE = 8;
 
 const STRINGS = {
   en: {
@@ -95,6 +94,24 @@ const STRINGS = {
     showWords: "Live words",
     showAnswers: "Julius's answers",
     tooltip: "Mifrat: hover for Transcribe and Ask Julius",
+    julius: "Julius",
+    meeting: "Meeting",
+    dictation: "Dictation",
+    record: "Record",
+    recording: "Recording",
+    meetingHint: "Record a call or a meeting",
+    holdToTalk: "Hold to talk",
+    tapHandsFree: "Tap: hands-free",
+    dictationOff: "Dictation is off",
+    turnOn: "Turn on",
+    allowListen: "Allow Mifrat in Input Monitoring to hear the key",
+    allowPaste: "Allow Mifrat in Accessibility to type the text",
+    openSettings: "Open settings",
+    settings: "Settings",
+    done: "Done",
+    moreSettings: "More settings",
+    keepOpen: "Keep open",
+    dictateAnywhere: "Dictate anywhere",
   },
   he: {
     transcribe: "תמלול",
@@ -127,6 +144,24 @@ const STRINGS = {
     showWords: "המילים בזמן אמת",
     showAnswers: "התשובות של Julius",
     tooltip: "Mifrat: העבירו את העכבר לתמלול ולשאלה ל-Julius",
+    julius: "Julius",
+    meeting: "פגישה",
+    dictation: "הכתבה",
+    record: "הקלטה",
+    recording: "מקליט",
+    meetingHint: "להקליט שיחה או פגישה",
+    holdToTalk: "להחזיק ולדבר",
+    tapHandsFree: "לחיצה: בלי ידיים",
+    dictationOff: "ההכתבה כבויה",
+    turnOn: "להפעיל",
+    allowListen: "אשרו את Mifrat בניטור קלט כדי לזהות את המקש",
+    allowPaste: "אשרו את Mifrat בנגישות כדי להקליד את הטקסט",
+    openSettings: "לפתוח הגדרות",
+    settings: "הגדרות",
+    done: "סיום",
+    moreSettings: "עוד הגדרות",
+    keepOpen: "להשאיר פתוח",
+    dictateAnywhere: "הכתבה בכל מקום",
   },
   ru: {
     transcribe: "Расшифровать",
@@ -159,6 +194,24 @@ const STRINGS = {
     showWords: "Слова в реальном времени",
     showAnswers: "Ответы Julius",
     tooltip: "Mifrat: наведите для расшифровки и Julius",
+    julius: "Julius",
+    meeting: "Встреча",
+    dictation: "Диктовка",
+    record: "Запись",
+    recording: "Идёт запись",
+    meetingHint: "Записать звонок или встречу",
+    holdToTalk: "Удерживайте и говорите",
+    tapHandsFree: "Нажатие: без рук",
+    dictationOff: "Диктовка выключена",
+    turnOn: "Включить",
+    allowListen: "Разрешите Mifrat в Мониторинге ввода, чтобы слышать клавишу",
+    allowPaste: "Разрешите Mifrat в Универсальном доступе, чтобы печатать текст",
+    openSettings: "Открыть настройки",
+    settings: "Настройки",
+    done: "Готово",
+    moreSettings: "Ещё настройки",
+    keepOpen: "Оставить открытым",
+    dictateAnywhere: "Диктовка везде",
   },
   ar: {
     transcribe: "تفريغ",
@@ -191,6 +244,24 @@ const STRINGS = {
     showWords: "الكلمات مباشرة",
     showAnswers: "إجابات Julius",
     tooltip: "Mifrat: مرّر المؤشر للتفريغ وسؤال Julius",
+    julius: "Julius",
+    meeting: "اجتماع",
+    dictation: "إملاء",
+    record: "تسجيل",
+    recording: "جارٍ التسجيل",
+    meetingHint: "سجّل مكالمة أو اجتماعًا",
+    holdToTalk: "اضغط مطولًا وتحدّث",
+    tapHandsFree: "نقرة: بدون يدين",
+    dictationOff: "الإملاء متوقف",
+    turnOn: "تشغيل",
+    allowListen: "اسمح لـ Mifrat في مراقبة الإدخال ليلتقط المفتاح",
+    allowPaste: "اسمح لـ Mifrat في تسهيلات الاستخدام ليكتب النص",
+    openSettings: "فتح الإعدادات",
+    settings: "الإعدادات",
+    done: "تم",
+    moreSettings: "إعدادات أخرى",
+    keepOpen: "إبقاؤه مفتوحًا",
+    dictateAnywhere: "إملاء في أي مكان",
   },
   hi: {
     transcribe: "ट्रांसक्राइब",
@@ -223,6 +294,24 @@ const STRINGS = {
     showWords: "लाइव शब्द",
     showAnswers: "Julius के जवाब",
     tooltip: "Mifrat: ट्रांसक्राइब और Julius के लिए माउस ले जाएँ",
+    julius: "Julius",
+    meeting: "मीटिंग",
+    dictation: "डिक्टेशन",
+    record: "रिकॉर्ड",
+    recording: "रिकॉर्डिंग",
+    meetingHint: "कॉल या मीटिंग रिकॉर्ड करें",
+    holdToTalk: "दबाकर रखें और बोलें",
+    tapHandsFree: "टैप: हैंड्स-फ़्री",
+    dictationOff: "डिक्टेशन बंद है",
+    turnOn: "चालू करें",
+    allowListen: "कुंजी सुनने के लिए Input Monitoring में Mifrat को अनुमति दें",
+    allowPaste: "टेक्स्ट टाइप करने के लिए Accessibility में Mifrat को अनुमति दें",
+    openSettings: "सेटिंग्स खोलें",
+    settings: "सेटिंग्स",
+    done: "हो गया",
+    moreSettings: "और सेटिंग्स",
+    keepOpen: "खुला रखें",
+    dictateAnywhere: "कहीं भी डिक्टेट करें",
   },
 };
 
@@ -238,6 +327,11 @@ const STRINGS = {
  *   openPath: (path: string) => void,
  *   restartToUpdate?: () => void,
  *   extraMenu?: () => Electron.MenuItemConstructorOptions[],
+ *   dictation?: () => null | {
+ *     status: () => { enabled: boolean, key: string, ready: boolean, needs: string },
+ *     setEnabled: (on: boolean) => void,
+ *     openPermission: () => void,
+ *   },
  * }} deps
  */
 function createOverlay(deps) {
@@ -245,9 +339,10 @@ function createOverlay(deps) {
   let settings = {
     bubble: true,
     detectCalls: true,
+    /** The rail is flush with this side of its screen. */
     side: "right",
     y: -1,
-    /** The button's middle on the screen, once it was dragged somewhere. */
+    /** A point on the rail's screen and the rail's middle, once it was dragged. */
     x: -1,
     cy: -1,
     /** What comes out of the button by itself (the tray menu). */
@@ -297,8 +392,6 @@ function createOverlay(deps) {
   let tray = null;
   let panelWatch = null;
   let drag = null;
-  /** The side the button had in its window when the drag began. */
-  let dragSide = "right";
   /** Where the pointer held the window when the button was pressed. */
   let grip = null;
   let dragEndedAt = 0;
@@ -361,17 +454,25 @@ function createOverlay(deps) {
   const icon = path.join(__dirname, "build", "icon.png");
 
   function payload(mode) {
+    let dictationStatus = null;
+    try {
+      dictationStatus = deps.dictation?.()?.status() || null;
+    } catch {
+      /* dictation is not up yet */
+    }
     return {
       mode,
       side: bubbleSide(),
       dir: ["he", "ar"].includes(lang()) ? "rtl" : "ltr",
+      platform: process.platform,
       strings: s(),
       meeting: state.meeting,
       suggestion: mode === "bubble" ? state.suggestion : null,
       dictation: mode === "bubble" ? state.dictation : null,
-      // Near the top of its screen the chips open below the button.
-      below: circleCentre().y - circleCentre().area.y < 150,
+      dictationStatus,
       show: settings.show,
+      detectCalls: settings.detectCalls,
+      dragging: !!drag,
     };
   }
 
@@ -415,50 +516,42 @@ function createOverlay(deps) {
   // ---- The floating button ------------------------------------------------
 
   /**
-   * The button's middle on the screen: where it was dragged to, kept inside
-   * the screen it is on (a screen that is gone gives the nearest one), or by
-   * the right edge of the main screen before the first drag.
+   * Where the rail is: its screen (the one it was dragged to; a screen that is
+   * gone gives the nearest one), the side of that screen it is flush with,
+   * and its middle, kept so the whole window stays on the screen. Before the
+   * first drag: the right side of the main screen, a little below the middle.
    */
-  function circleCentre() {
-    const half = CIRCLE / 2;
-    const placed = settings.x >= 0 || settings.cy >= 0;
+  function railPlace() {
+    const placed = settings.x >= 0 && settings.cy >= 0;
     const area = (
       placed
         ? screen.getDisplayNearestPoint({ x: settings.x, y: settings.cy })
         : screen.getPrimaryDisplay()
     ).workArea;
-    const edge = EDGE + CIRCLE_GAP + half;
-    // Before 1.14 only the side and the window's top were kept.
-    const x = placed
-      ? settings.x
-      : settings.side === "left"
-        ? area.x + edge
-        : area.x + area.width - edge;
     const y = placed
       ? settings.cy
       : settings.y >= 0
         ? settings.y + 150
-        : Math.round(area.y + area.height * 0.62);
-    return {
-      x: Math.min(Math.max(x, area.x + edge), area.x + area.width - edge),
-      y: Math.min(Math.max(y, area.y + edge), area.y + area.height - edge),
-      area,
-    };
+        : Math.round(area.y + area.height * 0.58);
+    const half = BUBBLE_H / 2;
+    const cy =
+      area.height <= BUBBLE_H
+        ? area.y + area.height / 2
+        : Math.min(Math.max(y, area.y + half), area.y + area.height - half);
+    return { side: settings.side === "left" ? "left" : "right", cy, area };
   }
 
-  /** The side of its screen the button is on: its chips and menu open towards the middle. */
+  /** The side of its screen the rail is on: its cards open towards the middle. */
   function bubbleSide() {
-    const c = circleCentre();
-    return c.x < c.area.x + c.area.width / 2 ? "left" : "right";
+    return railPlace().side;
   }
 
-  /** The window around the button: the button in the middle of its outer side. */
+  /** The window around the rail, flush with its side of the screen. */
   function bubbleBounds() {
-    const c = circleCentre();
-    const out = CIRCLE / 2 + CIRCLE_GAP;
+    const { side, cy, area } = railPlace();
     return {
-      x: Math.round(bubbleSide() === "left" ? c.x - out : c.x + out - BUBBLE_W),
-      y: Math.round(c.y - BUBBLE_H / 2),
+      x: Math.round(side === "left" ? area.x : area.x + area.width - BUBBLE_W),
+      y: Math.round(cy - BUBBLE_H / 2),
       width: BUBBLE_W,
       height: BUBBLE_H,
     };
@@ -579,6 +672,8 @@ function createOverlay(deps) {
   }
 
   function rebuildTrayMenu() {
+    // The rail shows the same settings (and dictation's state).
+    push();
     if (!tray) return;
     const live = ["recording", "paused"].includes(state.meeting.phase);
     tray.setContextMenu(
@@ -940,8 +1035,26 @@ function createOverlay(deps) {
       case "hide":
         setBubbleEnabled(false);
         break;
+      case "dictation-permission":
+        deps.dictation?.()?.openPermission();
+        break;
       default:
     }
+  });
+
+  // A setting changed on the rail's settings card (the tray menu has them too).
+  ipcMain.on("bubble:setting", (event, key, value) => {
+    if (!fromOverlay(event)) return;
+    const on = !!value;
+    if (["marks", "words", "answers"].includes(key)) {
+      settings.show = { ...settings.show, [key]: on };
+    } else if (key === "detectCalls") {
+      settings.detectCalls = on;
+    } else if (key === "dictation") {
+      deps.dictation?.()?.setEnabled(on);
+    } else return;
+    save();
+    rebuildTrayMenu();
   });
 
   // The parts of the floating button that take the pointer (watchPointer).
@@ -949,7 +1062,7 @@ function createOverlay(deps) {
     if (!bubble || event.sender !== bubble.webContents || !Array.isArray(rects))
       return;
     hotRects = rects
-      .slice(0, 8)
+      .slice(0, 12)
       .map((r) => ({
         x: Number(r?.x) || 0,
         y: Number(r?.y) || 0,
@@ -971,7 +1084,6 @@ function createOverlay(deps) {
       return;
     }
     if (phase === "start") {
-      dragSide = bubbleSide();
       const point = screen.getCursorScreenPoint();
       const bounds = bubble.getBounds();
       const held = grip && Date.now() - grip.at < 10_000 ? grip : null;
@@ -989,17 +1101,19 @@ function createOverlay(deps) {
           });
         }, 16),
       };
+      push();
     } else if (drag) {
       clearInterval(drag.timer);
       drag = null;
       dragEndedAt = Date.now();
-      // It stays where it was let go, on any screen. The window was moved
-      // with the button on the side it had; that side may change now.
+      // It docks to the nearer side of the screen it was let go on, at the
+      // height it was let go.
       const bounds = bubble.getBounds();
-      const out = CIRCLE / 2 + CIRCLE_GAP;
-      settings.x = Math.round(dragSide === "left" ? bounds.x + out : bounds.x + BUBBLE_W - out);
+      const point = screen.getCursorScreenPoint();
+      const area = screen.getDisplayNearestPoint(point).workArea;
+      settings.x = Math.round(point.x);
       settings.cy = Math.round(bounds.y + BUBBLE_H / 2);
-      settings.side = bubbleSide();
+      settings.side = point.x < area.x + area.width / 2 ? "left" : "right";
       save();
       bubble.setBounds(bubbleBounds());
       push();

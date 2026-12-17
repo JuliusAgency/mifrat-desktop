@@ -6,7 +6,8 @@
 //
 // Lines out (stdout): "ready", "down", "up", "other" (another key while the
 // dictation key is held), "esc", "pasted", "error listen" (no Input
-// Monitoring permission yet), "error paste" (no Accessibility permission).
+// Monitoring permission yet), "error paste" (no Accessibility permission),
+// "need paste" (said at start: no Accessibility yet).
 // Lines in (stdin): "combo <fn|right-option|right-command>", "paste",
 // "esc on" / "esc off", "quit".
 //
@@ -103,20 +104,43 @@ func startTap() -> Bool {
   return true
 }
 
-if !startTap() {
+/// Input Monitoring as macOS has it now. A tap can be created without it and
+/// then hears nothing, so the permission is checked on its own.
+func mayListen() -> Bool {
+  if #available(macOS 10.15, *) {
+    return IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+  }
+  return true
+}
+
+func dropTap() {
+  if let tap = eventTap {
+    CGEvent.tapEnable(tap: tap, enable: false)
+    CFMachPortInvalidate(tap)
+  }
+  eventTap = nil
+}
+
+if mayListen() && startTap() {
+  say("ready")
+} else {
+  dropTap()
   // Asks once: System Settings › Privacy & Security › Input Monitoring.
   if #available(macOS 10.15, *) { _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) }
   say("error listen")
   // Tries again every 3 s, so granting the permission is enough.
   Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { timer in
-    if startTap() {
+    if mayListen() && startTap() {
       timer.invalidate()
       say("ready")
+    } else {
+      dropTap()
     }
   }
-} else {
-  say("ready")
 }
+// Typing the text needs Accessibility: say so now (without asking), so the
+// app can show it before the first dictation.
+if !AXIsProcessTrusted() { say("need paste") }
 
 DispatchQueue.global().async {
   while let line = readLine() {

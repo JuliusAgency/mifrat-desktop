@@ -1018,6 +1018,7 @@ app.whenReady().then(() => {
     openPath: (target) => openPath(target),
     restartToUpdate: () => updates?.restart(),
     extraMenu: () => dictation?.menuItems() || [],
+    dictation: () => dictation,
   });
   dictation = createDictation({
     lang: () => overlay?.lang() || "",

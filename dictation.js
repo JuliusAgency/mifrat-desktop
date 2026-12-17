@@ -23,6 +23,7 @@ const {
   clipboard,
   globalShortcut,
   screen,
+  shell,
 } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -158,6 +159,8 @@ function createDictation(deps) {
   let helperStarts = 0;
   let fallbackOn = false;
   let pasteDenied = false;
+  /** macOS still needs Input Monitoring to hear the key (the helper said so). */
+  let listenDenied = false;
   /** @type {((ok: boolean) => void) | null} */
   let pasteWaiter = null;
 
@@ -454,8 +457,10 @@ function createDictation(deps) {
     await clipboard.writeText(text);
     debug(`paste ${text.length} chars, helper ${helperReady ? "ready" : "off"}`);
     hidePill();
-    if (!helperReady || pasteDenied) {
-      notice(pasteDenied ? s().allowPaste : s().copied.replace("{paste}", pasteKey), 3200);
+    // Without the helper the text waits on the clipboard. (A paste refused
+    // before is tried again: Accessibility may have been allowed since.)
+    if (!helperReady) {
+      notice(s().copied.replace("{paste}", pasteKey), 3200);
       return;
     }
     const ok = await new Promise((resolve) => {
@@ -570,6 +575,7 @@ function createDictation(deps) {
     debug(`helper ${line}`);
     if (line === "ready") {
       helperReady = true;
+      listenDenied = false;
       setFallback(false);
       deps.rebuildMenu();
       return;
@@ -579,13 +585,17 @@ function createDictation(deps) {
     if (line === "other") return onOther();
     if (line === "esc") return cancel();
     if (line === "pasted") {
+      if (pasteDenied) setTimeout(deps.rebuildMenu, 0);
       pasteDenied = false;
       pasteWaiter?.(true);
       pasteWaiter = null;
       return;
     }
-    if (line === "error paste") {
+    if (line === "error paste" || line === "need paste") {
+      if (!pasteDenied) setTimeout(deps.rebuildMenu, 0);
       pasteDenied = true;
+      // Said at start (no Accessibility yet): nobody waits for a paste.
+      if (line === "need paste") return;
       pasteWaiter?.(false);
       pasteWaiter = null;
       return;
@@ -593,6 +603,10 @@ function createDictation(deps) {
     if (line === "error listen") {
       // macOS asks for Input Monitoring; until then the fallback shortcut.
       setFallback(true);
+      if (!listenDenied) {
+        listenDenied = true;
+        deps.rebuildMenu();
+      }
       if (!keysAsked) {
         keysAsked = true;
         notice(s().allowKeys.replace("{key}", s()[settings.combo]), 6000);
@@ -643,6 +657,25 @@ function createDictation(deps) {
   }
 
   return {
+    /**
+     * For the floating button's Dictation card: on or off, the key, and what
+     * macOS still needs ("listen": Input Monitoring, "paste": Accessibility).
+     */
+    status() {
+      return {
+        enabled: !!settings.enabled,
+        key: keyName(),
+        ready: helperReady,
+        needs: !mac ? "" : listenDenied ? "listen" : pasteDenied ? "paste" : "",
+      };
+    },
+    setEnabled,
+    /** macOS: the Privacy pane the dictation still needs. */
+    openPermission() {
+      if (!mac) return;
+      const pane = listenDenied ? "Privacy_ListenEvent" : "Privacy_Accessibility";
+      void shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${pane}`);
+    },
     start() {
       if (settings.enabled) startHelper();
     },

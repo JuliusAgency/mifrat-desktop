@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  The floating button (?mode=bubble) and the tray icon's quick panel
+  The floating rail (?mode=bubble) and the tray icon's quick panel
   (?mode=panel). overlay.js sends the state and the chips; the buttons go
   back through bubblePreload.js. Local page: no network, no access to mifrat.com.
 -->
@@ -19,9 +19,13 @@
         --tint: #f2f2f5;
         --red: #dc2626;
         --shadow: 0 6px 24px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.12);
-        --glass: rgba(255, 255, 255, 0.28);
-        --glass-rim: rgba(255, 255, 255, 0.45);
-        --glass-shine: rgba(255, 255, 255, 0.6);
+        /* The rail is black in both themes, like a part of the screen's frame. */
+        --rail: #0c0c0d;
+        --rail-ink: #ffffff;
+        --rail-soft: rgba(255, 255, 255, 0.56);
+        --rail-track: rgba(255, 255, 255, 0.14);
+        --rail-hover: rgba(255, 255, 255, 0.08);
+        --rail-red: #ff453a;
         font-family:
           -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Hebrew", Arial, sans-serif;
         font-size: 13px;
@@ -34,9 +38,6 @@
           --surface: #2c2c2e;
           --tint: #3a3a3c;
           --shadow: 0 6px 24px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
-          --glass: rgba(40, 40, 44, 0.42);
-          --glass-rim: rgba(255, 255, 255, 0.14);
-          --glass-shine: rgba(255, 255, 255, 0.18);
         }
       }
       * {
@@ -58,186 +59,492 @@
         cursor: pointer;
       }
       svg {
-        width: 16px;
-        height: 16px;
         flex: none;
       }
       .hidden {
         display: none !important;
       }
 
-      /* ---- Floating button ---- */
-      /* One small round button, and nothing else at rest. What happens comes
-         out of it as short chips that leave by themselves (a task or a note
-         Julius heard, an offer, an answer); pointing at it opens its menu.
-         The button has a fixed place in the window (the middle of one side),
-         so nothing that comes or goes ever moves it. */
+      /* ---- The floating rail ----
+         A black rail flush with the side of the screen, its corners curving
+         into the screen's edge. Three round buttons with a ring and a word
+         under each (Julius, the meeting, dictation) and a gear below. Pointing
+         at a button slides its card out of the rail towards the middle of the
+         screen; the gear's card holds the settings. Nothing opens Mifrat
+         except its own "Open Mifrat" button. */
       .dock {
         position: absolute;
         inset: 0;
+        filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.32)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
       }
-      .circle {
+      body.panel .dock {
+        display: none;
+      }
+      .group {
         position: absolute;
-        top: calc(50% - 19px);
-        right: 6px;
-        width: 38px;
-        height: 38px;
-        border-radius: 50%;
-        /* A solid white disc with a dark edge and a light halo, in both
-           themes: it stands out on a white page and on a dark one (the glass
-           disc was nearly invisible over dark apps; owner, 2026-12-16). */
-        background: #ffffff;
-        box-shadow:
-          0 0 0 1px rgba(0, 0, 0, 0.55),
-          0 0 0 3px rgba(255, 255, 255, 0.9),
-          0 0 0 4px rgba(0, 0, 0, 0.25),
-          0 6px 18px rgba(0, 0, 0, 0.45);
-        display: grid;
-        place-items: center;
-        cursor: grab;
-        transition: transform 0.15s ease;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 10px;
       }
-      body.left .circle {
+      body.left .group {
         right: auto;
-        left: 6px;
+        left: 0;
+        align-items: flex-start;
       }
-      .circle:hover {
-        transform: scale(1.06);
+      .rail {
+        position: relative;
+        z-index: 2;
+        width: 64px;
+        padding: 12px 0 6px;
+        background: var(--rail);
+        border-radius: 26px 0 0 26px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        cursor: grab;
       }
-      .circle img {
-        width: 24px;
-        height: 24px;
-        border-radius: 6px;
-        pointer-events: none;
+      body.left .rail {
+        border-radius: 0 26px 26px 0;
       }
-      .circle.live::after,
-      .circle.paused::after {
+      /* The curves into the screen's edge, above and below the rail. */
+      .rail::before,
+      .rail::after {
         content: "";
         position: absolute;
-        inset: -5px;
-        border-radius: 50%;
-        border: 4px solid var(--red);
+        right: 0;
+        width: 22px;
+        height: 22px;
         pointer-events: none;
       }
-      .circle.live::after {
-        animation: pulse 1.6s ease-in-out infinite;
+      .rail::before {
+        top: -22px;
+        background: radial-gradient(circle at 0 0, transparent 21.5px, var(--rail) 22px);
       }
-      .circle.paused::after {
-        border-color: #6e6e73;
+      .rail::after {
+        bottom: -22px;
+        background: radial-gradient(circle at 0 100%, transparent 21.5px, var(--rail) 22px);
       }
-      /* Something waits for an answer (a call to transcribe, Julius). */
-      .badge {
-        position: absolute;
-        top: -2px;
-        right: -2px;
-        width: 11px;
-        height: 11px;
-        border-radius: 50%;
-        background: #1d1d1f;
-        box-shadow: 0 0 0 2px #ffffff;
-        pointer-events: none;
+      body.left .rail::before,
+      body.left .rail::after {
+        right: auto;
+        left: 0;
       }
-      @keyframes pulse {
-        50% {
-          opacity: 0.35;
+      body.left .rail::before {
+        background: radial-gradient(circle at 100% 0, transparent 21.5px, var(--rail) 22px);
+      }
+      body.left .rail::after {
+        background: radial-gradient(circle at 100% 100%, transparent 21.5px, var(--rail) 22px);
+      }
+      /* Being dragged: a free-floating pill until it docks again. */
+      body.dragging .rail {
+        border-radius: 26px;
+        cursor: grabbing;
+      }
+      body.dragging .rail::before,
+      body.dragging .rail::after,
+      body.dragging .card,
+      body.dragging .sheet-card,
+      body.dragging .chips {
+        display: none;
+      }
+      .item {
+        position: relative;
+        width: 58px;
+        padding: 2px 0 4px;
+        border-radius: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        color: var(--rail-ink);
+      }
+      .item.active {
+        background: var(--rail-hover);
+      }
+      .ring {
+        position: relative;
+        width: 46px;
+        height: 46px;
+        display: grid;
+        place-items: center;
+      }
+      .ring > * {
+        grid-area: 1 / 1;
+      }
+      .ring svg.track {
+        width: 46px;
+        height: 46px;
+        transform: rotate(-90deg);
+      }
+      .ring circle {
+        fill: none;
+        stroke-width: 3;
+      }
+      .ring .bg {
+        stroke: var(--rail-track);
+      }
+      .ring .fg {
+        stroke: var(--rail-ink);
+        stroke-linecap: round;
+        transition: stroke-dashoffset 0.25s ease;
+      }
+      .item.rec .fg {
+        stroke: var(--rail-red);
+      }
+      .item.spin svg.track {
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        from {
+          transform: rotate(-90deg);
+        }
+        to {
+          transform: rotate(270deg);
         }
       }
-      /* Dictation, inside the button: the voice, then writing it down. */
-      .bars,
-      .dots {
+      .ring .icon {
+        width: 20px;
+        height: 20px;
+      }
+      .label {
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 14px;
+        max-width: 58px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        unicode-bidi: plaintext;
+      }
+      .badge {
+        position: absolute;
+        top: 3px;
+        right: 3px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--rail-ink);
+        box-shadow: 0 0 0 2px var(--rail);
+      }
+      .badge.warn {
+        background: var(--rail-red);
+      }
+      .bars {
         display: flex;
         align-items: center;
-        gap: 2.5px;
+        gap: 2px;
         height: 20px;
-        pointer-events: none;
       }
       .bars i {
         display: block;
-        width: 3px;
-        height: 4px;
+        width: 2.5px;
+        height: 3px;
         border-radius: 2px;
-        background: #1d1d1f;
+        background: var(--rail-ink);
         transition: height 70ms linear;
       }
-      .dots {
-        gap: 4px;
-      }
-      .dots i {
-        width: 5px;
-        height: 5px;
+      .gear {
+        position: relative;
+        z-index: 2;
+        width: 48px;
+        height: 48px;
+        margin: 0 8px;
         border-radius: 50%;
-        background: #1d1d1f;
-        animation: pulse 0.9s ease-in-out infinite;
+        background: var(--rail);
+        color: var(--rail-ink);
+        display: grid;
+        place-items: center;
       }
-      .dots i:nth-child(2) {
-        animation-delay: 0.15s;
+      .gear.active {
+        box-shadow: inset 0 0 0 100px var(--rail-hover);
       }
-      .dots i:nth-child(3) {
-        animation-delay: 0.3s;
+      .gear svg {
+        width: 22px;
+        height: 22px;
       }
-      /* The menu and the chips each have their own fixed place beside the
-         button: the menu level with it, the chips ending level with it and
-         growing away (above the menu while it is open). A chip that comes or
-         goes never moves the menu under the pointer. */
-      .menu,
+
+      /* A card slides out of the rail, level with its button, joined to the
+         rail by two more curves. */
+      .card,
+      .sheet-card {
+        position: absolute;
+        right: 58px;
+        z-index: 1;
+        width: max-content;
+        min-width: 236px;
+        max-width: 330px;
+        padding: 14px 16px 14px 18px;
+        background: var(--rail);
+        color: var(--rail-ink);
+        border-radius: 22px 0 0 22px;
+        clip-path: inset(-24px 0 -24px 100%);
+        opacity: 0;
+        transition:
+          clip-path 0.26s cubic-bezier(0.2, 0.8, 0.2, 1),
+          opacity 0.18s ease;
+        pointer-events: none;
+      }
+      body.left .card,
+      body.left .sheet-card {
+        right: auto;
+        left: 58px;
+        padding: 14px 18px 14px 16px;
+        border-radius: 0 22px 22px 0;
+        clip-path: inset(-24px 100% -24px 0);
+      }
+      .card.open,
+      .sheet-card.open,
+      body.left .card.open,
+      body.left .sheet-card.open {
+        clip-path: inset(-24px -2px -24px -2px);
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .card::before,
+      .card::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        width: 18px;
+        height: 18px;
+        pointer-events: none;
+      }
+      .card::before {
+        top: -18px;
+        background: radial-gradient(circle at 0 0, transparent 17.5px, var(--rail) 18px);
+      }
+      .card::after {
+        bottom: -18px;
+        background: radial-gradient(circle at 0 100%, transparent 17.5px, var(--rail) 18px);
+      }
+      body.left .card::before,
+      body.left .card::after {
+        right: auto;
+        left: 0;
+      }
+      body.left .card::before {
+        background: radial-gradient(circle at 100% 0, transparent 17.5px, var(--rail) 18px);
+      }
+      body.left .card::after {
+        background: radial-gradient(circle at 100% 100%, transparent 17.5px, var(--rail) 18px);
+      }
+      .card header,
+      .sheet-card header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .card h3,
+      .sheet-card h3 {
+        margin: 0;
+        flex: 1;
+        font-size: 14px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.82);
+      }
+      .icon-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: var(--rail-soft);
+      }
+      .icon-btn:hover,
+      .icon-btn.on {
+        color: var(--rail-ink);
+        background: var(--rail-hover);
+      }
+      .icon-btn svg {
+        width: 15px;
+        height: 15px;
+      }
+      .stats {
+        display: flex;
+        gap: 22px;
+        margin: 2px 0 10px;
+      }
+      .stat b {
+        display: block;
+        font-size: 26px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+        unicode-bidi: plaintext;
+      }
+      .stat span {
+        display: block;
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--rail-soft);
+      }
+      .text {
+        margin: 0 0 10px;
+        font-size: 13px;
+        line-height: 1.4;
+        color: rgba(255, 255, 255, 0.86);
+        unicode-bidi: plaintext;
+        display: -webkit-box;
+        -webkit-line-clamp: 4;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .text.soft {
+        color: var(--rail-soft);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .btn {
+        height: 30px;
+        padding: 0 13px;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        background: rgba(255, 255, 255, 0.1);
+        color: var(--rail-ink);
+      }
+      .btn:hover {
+        background: rgba(255, 255, 255, 0.16);
+      }
+      .btn.primary {
+        background: #ffffff;
+        color: #0c0c0d;
+      }
+      .btn.primary:hover {
+        background: #e9e9ec;
+      }
+      .btn.wide {
+        width: 100%;
+        height: 36px;
+        margin-top: 10px;
+      }
+
+      /* The settings card rises from the gear. */
+      /* It floats beside the rail, its own rounded panel. */
+      .sheet-card,
+      body.left .sheet-card {
+        width: 284px;
+        max-width: none;
+        border-radius: 22px;
+        padding: 14px 16px;
+      }
+      .sheet-card {
+        right: 74px;
+      }
+      body.left .sheet-card {
+        left: 74px;
+      }
+      .sheet-card .section {
+        margin: 10px 0 4px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--rail-soft);
+      }
+      .toggle {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 34px;
+        padding: 4px 0;
+        text-align: start;
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.9);
+      }
+      .toggle span {
+        flex: 1;
+        line-height: 1.3;
+      }
+      .switch {
+        position: relative;
+        flex: none;
+        width: 34px;
+        height: 20px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.18);
+        transition: background 0.15s ease;
+      }
+      .switch::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 0.15s ease;
+      }
+      .toggle.on .switch {
+        background: #ffffff;
+      }
+      .toggle.on .switch::after {
+        background: #0c0c0d;
+        transform: translateX(14px);
+      }
+      [dir="rtl"] .switch::after {
+        left: auto;
+        right: 2px;
+      }
+      [dir="rtl"] .toggle.on .switch::after {
+        transform: translateX(-14px);
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+      }
+
+      /* Chips: a task or a note Julius heard, live words, a notice. They come
+         out of the rail beside their button and leave by themselves. */
       .chips {
         position: absolute;
-        right: 52px;
-      }
-      body.left .menu,
-      body.left .chips {
-        right: auto;
-        left: 52px;
-      }
-      .menu {
-        top: 50%;
-        transform: translateY(-50%);
-      }
-      .chips {
-        bottom: calc(50% - 19px);
+        right: 70px;
+        z-index: 0;
         display: flex;
         flex-direction: column;
         align-items: flex-end;
         gap: 6px;
         pointer-events: none;
       }
-      body.open .chips {
-        bottom: calc(50% + var(--menu-half, 90px) + 6px);
-      }
-      /* Near the top of the screen there is no room above: they go below. */
-      body.below .chips {
-        bottom: auto;
-        top: calc(50% - 19px);
-        flex-direction: column-reverse;
-      }
-      body.below.open .chips {
-        top: calc(50% + var(--menu-half, 90px) + 6px);
-      }
       body.left .chips {
+        right: auto;
+        left: 70px;
         align-items: flex-start;
-      }
-      #chipList {
-        display: contents;
       }
       .chip {
         display: flex;
         align-items: baseline;
         gap: 6px;
-        max-width: 300px;
-        padding: 6px 11px;
+        max-width: 280px;
+        padding: 7px 12px;
         border-radius: 14px;
-        background: var(--surface);
-        color: var(--ink);
+        background: var(--rail);
+        color: var(--rail-ink);
         font-size: 12px;
         line-height: 1.35;
-        box-shadow: var(--shadow);
         unicode-bidi: plaintext;
         animation: chip-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
       }
       .chip b {
-        font-weight: 600;
         flex: none;
-        color: var(--soft);
+        font-weight: 600;
+        color: var(--rail-soft);
       }
       .chip span {
         min-width: 0;
@@ -249,34 +556,10 @@
       .chip.words span {
         -webkit-line-clamp: 1;
       }
-      .chip.out {
-        animation: chip-out 0.5s ease-in both;
-      }
-      .chip.offer {
-        pointer-events: auto;
-        cursor: pointer;
-        align-items: center;
-      }
-      .chip.offer span {
-        -webkit-line-clamp: 4;
-      }
-      .chip .x {
-        flex: none;
-        width: 20px;
-        height: 20px;
-        border-radius: 50%;
-        color: var(--soft);
-        font-size: 14px;
-        line-height: 1;
-      }
-      .chip .x:hover {
-        color: var(--ink);
-        background: var(--tint);
-      }
       @keyframes chip-in {
         from {
           opacity: 0;
-          transform: translateX(14px) scale(0.92);
+          transform: translateX(16px) scale(0.94);
         }
       }
       body.left .chip {
@@ -285,8 +568,12 @@
       @keyframes chip-in-left {
         from {
           opacity: 0;
-          transform: translateX(-14px) scale(0.92);
+          transform: translateX(-16px) scale(0.94);
         }
+      }
+      .chip.out,
+      body.left .chip.out {
+        animation: chip-out 0.5s ease-in both;
       }
       @keyframes chip-out {
         to {
@@ -294,74 +581,18 @@
           transform: translateY(-6px);
         }
       }
-      body.left .chip.out {
-        animation-name: chip-out;
-      }
-      .menu {
-        pointer-events: auto;
-        min-width: 172px;
-        padding: 4px;
-        border-radius: 14px;
-        background: var(--surface);
-        box-shadow: var(--shadow);
-        white-space: nowrap;
-      }
-      .menu button {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        width: 100%;
-        height: 32px;
-        padding: 0 10px;
-        border-radius: 10px;
-        text-align: start;
-      }
-      .menu button:hover {
-        background: var(--tint);
-      }
-      .menu .rec {
-        color: var(--red);
-      }
-      .menu .status {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        height: 28px;
-        padding: 0 10px;
-        color: var(--soft);
-        font-variant-numeric: tabular-nums;
-      }
-      .dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--red);
-        flex: none;
-      }
-      .paused .dot {
-        background: var(--soft);
-      }
-      .line {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        color: var(--soft);
-        unicode-bidi: plaintext;
-      }
       @media (prefers-reduced-motion: reduce) {
-        .circle.live::after,
+        .card,
+        .sheet-card,
         .chip,
         .chip.out,
-        .dots i {
+        .item.spin svg.track {
+          transition: none;
           animation: none;
         }
       }
 
       /* ---- Tray panel ---- */
-      body.panel .dock {
-        display: none;
-      }
       .sheet {
         display: none;
         margin: 6px;
@@ -413,50 +644,50 @@
       }
       .sheet .line {
         font-size: 12px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--soft);
+        unicode-bidi: plaintext;
       }
     </style>
   </head>
   <body>
     <div class="dock" id="dock">
-      <div class="circle" id="circle" title="Mifrat">
-        <img src="build/icon.png" alt="" id="logo" />
-        <span class="bars hidden" id="bars"></span>
-        <span class="dots hidden" id="dots"><i></i><i></i><i></i></span>
-        <span class="badge hidden" id="badge"></span>
-      </div>
-      <div class="chips" id="chips">
-        <div id="chipList"></div>
-        <div class="chip offer hidden" id="offer">
-          <b id="offerLabel"></b>
-          <span id="offerText"></span>
-          <button class="x" id="offerDismiss">×</button>
-        </div>
-      </div>
-      <div class="menu hidden" id="menu">
-          <div class="status hidden" id="status">
-            <span class="dot"></span>
-            <span id="clock">00:00</span>
+      <div class="chips" id="chips"></div>
+      <div class="card" id="card"></div>
+      <div class="sheet-card" id="sheetCard"></div>
+      <div class="group" id="group">
+        <div class="rail" id="rail">
+          <div class="item" id="item-julius">
+            <div class="ring">
+              <svg class="track" viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="20" /><circle class="fg" cx="23" cy="23" r="20" /></svg>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
+              <span class="badge hidden"></span>
+            </div>
+            <span class="label"></span>
           </div>
-          <button class="hidden" id="acceptBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-            <span id="acceptLabel"></span>
-          </button>
-          <button class="hidden" id="noteBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
-            <span id="noteLabel"></span>
-          </button>
-          <button id="meetingBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="micIcon"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-            <svg viewBox="0 0 24 24" fill="currentColor" class="hidden" id="stopIcon"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-            <span id="meetingLabel"></span>
-          </button>
-          <button id="chatBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
-            <span id="chatLabel"></span>
-          </button>
-          <button id="openBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
-          <span id="openLabel"></span>
+          <div class="item" id="item-meeting">
+            <div class="ring">
+              <svg class="track" viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="20" /><circle class="fg" cx="23" cy="23" r="20" /></svg>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+              <span class="badge hidden"></span>
+            </div>
+            <span class="label"></span>
+          </div>
+          <div class="item" id="item-dictation">
+            <div class="ring">
+              <svg class="track" viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="20" /><circle class="fg" cx="23" cy="23" r="20" /></svg>
+              <svg class="icon" id="waveIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
+              <span class="bars hidden" id="bars"></span>
+              <span class="badge warn hidden"></span>
+            </div>
+            <span class="label"></span>
+          </div>
+        </div>
+        <button class="gear" id="gear">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
         </button>
       </div>
     </div>
@@ -477,24 +708,27 @@
       const mode = new URLSearchParams(location.search).get("mode") || "bubble";
       document.body.classList.add(mode);
       const $ = (id) => document.getElementById(id);
+      const ITEMS = ["julius", "meeting", "dictation"];
+      const RING = 2 * Math.PI * 20;
       let current = null;
-      /** The pointer is on the button's parts (overlay.js watches it). */
-      let hovering = false;
-      /** The menu opened with a click: it stays while the pointer is near. */
-      let pinned = false;
+      /** The button the pointer is on, the one kept open, and the gear's card. */
+      let hoverItem = "";
+      let pinnedItem = "";
+      let settingsOpen = false;
       let collapseTimer = null;
-      /** The pointer is on some part, and on the offer's chip (which does not open the menu). */
-      let over = false;
-      let onOffer = false;
-      /** The offer's words show for a moment; then only the dot on the button. */
+      /** An offer's card shows by itself for a moment; then only the dot. */
       let offerKey = "";
       let offerFresh = false;
       let offerTimer = null;
-      /** The words already shown as chips (the "Live words" setting). */
       let wordsSeen = "";
       let voice = 0;
       let frame = 0;
+      /** What the cards show now, so they are only rebuilt when that changes. */
+      let cardKey = "";
+      let sheetKey = "";
 
+      const esc = (text) =>
+        String(text ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       const clock = (sec) => {
         const h = Math.floor(sec / 3600);
         const m = String(Math.floor((sec % 3600) / 60)).padStart(2, "0");
@@ -517,69 +751,142 @@
         for (let i = 0; i < nodes.length; i += 1) {
           const shape = 1 - Math.abs(i - (BARS - 1) / 2) / BARS;
           const wobble = 0.6 + 0.4 * Math.sin(frame / 3 + i * 1.7);
-          nodes[i].style.height = `${(4 + Math.min(14, voice * 40 * shape * wobble)).toFixed(1)}px`;
+          nodes[i].style.height = `${(3 + Math.min(15, voice * 40 * shape * wobble)).toFixed(1)}px`;
         }
         if (current?.dictation?.phase === "listening") requestAnimationFrame(drawBars);
       }
 
-      /**
-       * A chip leaves the button and goes by itself.
-       * @param {{ kind?: string, label?: string, text: string, ms?: number }} chip
-       */
-      function addChip({ kind = "note", label = "", text, ms = 6000 }) {
-        if (mode !== "bubble" || !text) return;
-        const node = document.createElement("div");
-        node.className = `chip ${kind}`;
-        if (label) node.appendChild(Object.assign(document.createElement("b"), { textContent: label }));
-        node.appendChild(Object.assign(document.createElement("span"), { textContent: text }));
-        const box = $("chipList");
-        box.appendChild(node);
-        while (box.children.length > 3) box.firstChild.remove();
-        setTimeout(() => {
-          node.classList.add("out");
-          setTimeout(() => {
-            node.remove();
-            requestAnimationFrame(reportRects);
-          }, 500);
-        }, ms);
+      function ring(item, value) {
+        const fg = $(`item-${item}`).querySelector(".fg");
+        fg.style.strokeDasharray = `${RING}`;
+        fg.style.strokeDashoffset = `${RING * (1 - Math.max(0, Math.min(1, value)))}`;
       }
 
-      /** The words said since the last look, as one short chip. */
-      function wordsChip(line) {
-        if (!line || line === wordsSeen) return;
-        let fresh = line;
-        // The new line usually carries on the old one: keep what was added.
-        for (let n = Math.min(wordsSeen.length, line.length); n > 8; n -= 1)
-          if (line.startsWith(wordsSeen.slice(-n))) {
-            fresh = line.slice(n);
-            break;
-          }
-        wordsSeen = line;
-        fresh = fresh.trim();
-        if (fresh.length > 1) addChip({ kind: "words", text: tail(fresh, 70), ms: 2600 });
+      /** Which button an offer belongs to. */
+      const offerItem = (suggestion) => (!suggestion ? "" : suggestion.kind === "answer" ? "julius" : "meeting");
+
+      function activeItem() {
+        if (!current || current.dragging || settingsOpen) return "";
+        return hoverItem || pinnedItem || (offerFresh ? offerItem(current.suggestion) : "");
       }
+
+      // ---- Cards ------------------------------------------------------------
+
+      const PIN =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg>';
+      const CLOSE =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+      const button = (label, action, primary) =>
+        `<button class="btn${primary ? " primary" : ""}" data-action="${esc(action)}">${esc(label)}</button>`;
+
+      function cardHtml(item) {
+        const t = current.strings;
+        const { meeting, suggestion } = current;
+        const live = meeting.phase === "recording" || meeting.phase === "paused";
+        const head = (title) =>
+          `<header><h3>${esc(title)}</h3><button class="icon-btn${pinnedItem === item ? " on" : ""}" data-action="pin" title="${esc(t.keepOpen)}">${PIN}</button></header>`;
+        if (item === "julius") {
+          if (suggestion?.kind === "answer")
+            return (
+              head(t.julius) +
+              `<p class="text">${esc(`${suggestion.title} ${suggestion.detail}`.trim())}</p>` +
+              `<div class="actions">${button(t.openChat || t.askJulius, "accept", true)}${button(t.notNow, "dismiss")}</div>`
+            );
+          return head(t.julius) + `<div class="actions">${button(t.askJulius, "chat", true)}${button(t.openMifrat, "open")}</div>`;
+        }
+        if (item === "meeting") {
+          if (live)
+            return (
+              head(t.meeting) +
+              `<div class="stats"><div class="stat"><b>${esc(clock(meeting.seconds || 0))}</b><span>${esc(meeting.phase === "paused" ? t.paused : t.recording)}</span></div></div>` +
+              `<div class="actions">${button(t.stop, "toggle-meeting", true)}${meeting.canNote ? button(t.noteThis, "note") : ""}</div>`
+            );
+          if (suggestion && suggestion.kind !== "answer")
+            return (
+              head(t.meeting) +
+              `<p class="text">${esc([suggestion.title, suggestion.detail].filter(Boolean).join(". "))}</p>` +
+              `<div class="actions">${button(
+                suggestion.kind === "call-ended" ? t.stop : suggestion.kind === "meeting-saved" ? t.openMifrat : t.start,
+                "accept",
+                true,
+              )}${button(suggestion.kind === "call-ended" ? t.keepGoing : t.notNow, "dismiss")}</div>`
+            );
+          return (
+            head(t.meeting) +
+            `<p class="text soft">${esc(t.meetingHint)}</p>` +
+            `<div class="actions">${button(t.transcribe, "toggle-meeting", true)}</div>`
+          );
+        }
+        const d = current.dictationStatus;
+        if (!d) return head(t.dictation) + `<p class="text soft">${esc(t.dictateAnywhere)}</p>`;
+        if (!d.enabled)
+          return (
+            head(t.dictation) +
+            `<p class="text soft">${esc(t.dictationOff)}</p>` +
+            `<div class="actions">${button(t.turnOn, "dictation-on", true)}</div>`
+          );
+        if (d.needs)
+          return (
+            head(t.dictation) +
+            `<p class="text">${esc(d.needs === "listen" ? t.allowListen : t.allowPaste)}</p>` +
+            `<div class="actions">${button(t.openSettings, "dictation-permission", true)}</div>`
+          );
+        return (
+          head(t.dictation) +
+          `<div class="stats"><div class="stat"><b>${esc(d.key)}</b><span>${esc(t.holdToTalk)}</span></div></div>` +
+          `<p class="text soft" style="margin: 0">${esc(t.tapHandsFree)}</p>`
+        );
+      }
+
+      function sheetHtml() {
+        const t = current.strings;
+        const d = current.dictationStatus;
+        const show = current.show || {};
+        const toggle = (key, label, on) =>
+          `<button class="toggle${on ? " on" : ""}" data-setting="${key}" data-on="${on ? 1 : 0}"><span>${esc(label)}</span><i class="switch"></i></button>`;
+        return (
+          `<header><h3>${esc(t.settings)}</h3><button class="icon-btn" data-action="close-settings" title="${esc(t.done)}">${CLOSE}</button></header>` +
+          (d ? toggle("dictation", t.dictateAnywhere, d.enabled) : "") +
+          toggle("detectCalls", t.detectCalls, current.detectCalls) +
+          `<div class="section">${esc(t.onButton)}</div>` +
+          toggle("marks", t.showMarks, show.marks) +
+          toggle("words", t.showWords, show.words) +
+          toggle("answers", t.showAnswers, show.answers) +
+          `<div class="row">${button(t.moreSettings, "menu")}${button(t.hideBubble, "hide")}</div>` +
+          `<button class="btn primary wide" data-action="close-settings">${esc(t.done)}</button>`
+        );
+      }
+
+      /**
+       * A card level with its button, kept beside the straight part of the
+       * rail so its curves meet the rail cleanly; the settings card rises
+       * from the gear. Both stay on the window.
+       */
+      function place(node, anchor, from) {
+        const a = anchor.getBoundingClientRect();
+        const h = node.offsetHeight;
+        let top = from === "bottom" ? a.bottom - h : a.top + a.height / 2 - h / 2;
+        if (from !== "bottom") {
+          const rail = $("rail").getBoundingClientRect();
+          if (h <= rail.height - 52) top = Math.max(rail.top + 26, Math.min(rail.bottom - 26 - h, top));
+        }
+        top = Math.max(26, Math.min(window.innerHeight - h - 26, top));
+        node.style.top = `${Math.round(top)}px`;
+      }
+
+      // ---- Render -----------------------------------------------------------
 
       function render() {
         if (!current) return;
-        const { strings: t, meeting, suggestion, side, dir, dictation, show, below } = current;
+        const { strings: t, meeting, suggestion, side, dir, dictation, show } = current;
         document.documentElement.dir = dir;
         document.body.classList.toggle("left", side === "left");
-        document.body.classList.toggle("below", !!below);
+        document.body.classList.toggle("dragging", !!current.dragging);
         const live = meeting.phase === "recording" || meeting.phase === "paused";
-        const open = hovering || pinned;
 
-        // The button itself.
-        const speaking = dictation?.phase === "listening";
-        const writing = dictation?.phase === "working";
-        $("circle").classList.toggle("live", meeting.phase === "recording" || speaking);
-        $("circle").classList.toggle("paused", meeting.phase === "paused" && !speaking);
-        $("logo").classList.toggle("hidden", speaking || writing);
-        $("bars").classList.toggle("hidden", !speaking);
-        $("dots").classList.toggle("hidden", !writing);
-        $("badge").classList.toggle("hidden", !suggestion);
-
-        // An offer or Julius's answer: its words for a moment (an answer for
-        // as long as it is there), then on pointing at the button.
+        // An offer: its card for a moment (an answer for as long as it is
+        // there), then the dot on its button.
         const key = suggestion ? `${suggestion.kind}|${suggestion.title}|${suggestion.detail}` : "";
         if (key !== offerKey) {
           offerKey = key;
@@ -591,54 +898,62 @@
               draw();
             }, 7000);
         }
+
+        // Julius: a full ring and a dot while an answer waits.
         const answer = suggestion?.kind === "answer";
-        $("offer").classList.toggle("hidden", !suggestion || !(offerFresh || open || onOffer));
-        if (suggestion) {
-          $("offerLabel").textContent = answer ? t.juliusAnswer : "";
-          $("offerLabel").classList.toggle("hidden", !answer);
-          $("offerText").textContent = answer
-            ? `${suggestion.title} ${suggestion.detail}`.trim()
-            : `${suggestion.title}. ${suggestion.detail}`;
-          $("offerDismiss").title = suggestion.kind === "call-ended" ? t.keepGoing : t.notNow;
+        ring("julius", answer ? 1 : 0);
+        $("item-julius").querySelector(".badge").classList.toggle("hidden", !answer);
+        $("item-julius").querySelector(".label").textContent = t.julius;
+
+        // The meeting: the hour going round in red while it records.
+        const meetingItem = $("item-meeting");
+        meetingItem.classList.toggle("rec", meeting.phase === "recording");
+        ring("meeting", live ? Math.max(0.02, ((meeting.seconds || 0) % 3600) / 3600) : 0);
+        meetingItem.querySelector(".badge").classList.toggle("hidden", !(suggestion && !answer));
+        meetingItem.querySelector(".label").textContent = live ? clock(meeting.seconds || 0) : t.record;
+
+        // Dictation: the voice in the ring, then the ring going round while it
+        // is written down; a red dot while macOS still needs a permission.
+        const d = current.dictationStatus;
+        const speaking = dictation?.phase === "listening";
+        const writing = dictation?.phase === "working";
+        const dictItem = $("item-dictation");
+        dictItem.classList.toggle("spin", !!writing);
+        ring("dictation", speaking ? Math.max(0.08, voice) : writing ? 0.25 : 0);
+        $("waveIcon").classList.toggle("hidden", !!speaking);
+        $("bars").classList.toggle("hidden", !speaking);
+        dictItem.querySelector(".badge").classList.toggle("hidden", !d?.needs);
+        dictItem.querySelector(".label").textContent = d && !d.enabled ? "–" : d?.key || t.dictation;
+
+        // The open card.
+        const item = activeItem();
+        ITEMS.forEach((name) => $(`item-${name}`).classList.toggle("active", name === item));
+        $("gear").classList.toggle("active", settingsOpen);
+        const card = $("card");
+        if (item) {
+          const html = cardHtml(item);
+          if (`${item}|${html}` !== cardKey) {
+            cardKey = `${item}|${html}`;
+            card.innerHTML = html;
+          }
+          place(card, $(`item-${item}`), "middle");
         }
+        card.classList.toggle("open", !!item);
 
-        // The menu.
-        $("menu").classList.toggle("hidden", !open);
-        document.body.classList.toggle("open", open);
-        $("menu").classList.toggle("paused", meeting.phase === "paused");
-        $("status").classList.toggle("hidden", !live);
-        $("clock").textContent = clock(meeting.seconds || 0);
-        $("acceptBtn").classList.toggle("hidden", !suggestion);
-        if (suggestion)
-          $("acceptLabel").textContent =
-            suggestion.kind === "call-ended"
-              ? t.stop
-              : answer
-                ? t.openChat || t.askJulius
-                : suggestion.kind === "meeting-saved"
-                  ? t.openMifrat
-                  : t.start;
-        // Only when the page can keep a note (it says so with the meeting).
-        $("noteBtn").classList.toggle("hidden", !(live && meeting.canNote));
-        $("noteLabel").textContent = t.noteThis;
-        // One Transcribe at a time: the offer's own button starts it.
-        $("meetingBtn").classList.toggle(
-          "hidden",
-          !!suggestion && !live && suggestion.kind !== "answer" && suggestion.kind !== "meeting-saved",
-        );
-        $("meetingBtn").classList.toggle("rec", live);
-        $("micIcon").classList.toggle("hidden", live);
-        $("stopIcon").classList.toggle("hidden", !live);
-        $("meetingLabel").textContent = live ? t.stop : t.transcribe;
-        $("chatLabel").textContent = t.askJulius;
-        $("openLabel").textContent = t.openMifrat;
-
-        // The chips sit above the menu, whatever its height is now.
-        if (open)
-          document.body.style.setProperty("--menu-half", `${Math.ceil($("menu").offsetHeight / 2)}px`);
+        const sheet = $("sheetCard");
+        if (settingsOpen) {
+          const html = sheetHtml();
+          if (html !== sheetKey) {
+            sheetKey = html;
+            sheet.innerHTML = html;
+          }
+          place(sheet, $("gear"), "bottom");
+        }
+        sheet.classList.toggle("open", settingsOpen && !current.dragging);
 
         if (mode === "bubble" && live && show?.words) wordsChip(meeting.line || "");
         if (!live) wordsSeen = "";
+        placeChips();
 
         // Tray panel
         const line = meeting.line ? tail(meeting.line, 90) : meeting.phase === "paused" ? t.paused : t.listening;
@@ -651,18 +966,67 @@
         $("sheetOpen").textContent = t.openMifrat;
       }
 
-      // The parts that take the pointer, for overlay.js (the rest of the
-      // window, the chips included, lets clicks through to the app below).
+      // ---- Chips ------------------------------------------------------------
+
+      /** The button the chips come out of. */
+      let chipItem = "meeting";
+      function placeChips() {
+        const box = $("chips");
+        if (!box.children.length) return;
+        const a = $(`item-${chipItem}`).getBoundingClientRect();
+        const card = $("card");
+        // Above the open card, or ending level with the button.
+        const bottom = card.classList.contains("open")
+          ? card.getBoundingClientRect().top - 10
+          : a.top + a.height / 2 + 16;
+        box.style.bottom = `${Math.round(window.innerHeight - bottom)}px`;
+      }
+
+      function addChip({ kind = "note", label = "", text, ms = 6000 }) {
+        if (mode !== "bubble" || !text) return;
+        chipItem = kind === "notice" ? "dictation" : "meeting";
+        const node = document.createElement("div");
+        node.className = `chip ${kind}`;
+        if (label) node.appendChild(Object.assign(document.createElement("b"), { textContent: label }));
+        node.appendChild(Object.assign(document.createElement("span"), { textContent: text }));
+        const box = $("chips");
+        box.appendChild(node);
+        while (box.children.length > 3) box.firstChild.remove();
+        placeChips();
+        setTimeout(() => {
+          node.classList.add("out");
+          setTimeout(() => node.remove(), 500);
+        }, ms);
+      }
+
+      /** The words said since the last look, as one short chip. */
+      function wordsChip(line) {
+        if (!line || line === wordsSeen) return;
+        let fresh = line;
+        for (let n = Math.min(wordsSeen.length, line.length); n > 8; n -= 1)
+          if (line.startsWith(wordsSeen.slice(-n))) {
+            fresh = line.slice(n);
+            break;
+          }
+        wordsSeen = line;
+        fresh = fresh.trim();
+        if (fresh.length > 1) addChip({ kind: "words", text: tail(fresh, 70), ms: 2600 });
+      }
+
+      // ---- The parts that take the pointer, for overlay.js ------------------
+      // Each button is its own part, so moving between them is noticed; the
+      // rest of the window lets clicks through to the app below.
+
       let reported = "";
       function reportRects() {
         if (mode !== "bubble") return;
-        const rects = ["circle", "offer", "menu"]
-          .map((id) => $(id))
-          .filter((node) => !node.classList.contains("hidden"))
-          .map((node) => {
-            const r = node.getBoundingClientRect();
-            return { x: r.x, y: r.y, width: r.width, height: r.height };
-          });
+        const nodes = [...ITEMS.map((name) => $(`item-${name}`)), $("gear"), $("rail")];
+        if ($("card").classList.contains("open")) nodes.push($("card"));
+        if ($("sheetCard").classList.contains("open")) nodes.push($("sheetCard"));
+        const rects = nodes.map((node) => {
+          const r = node.getBoundingClientRect();
+          return { x: r.x, y: r.y, width: r.width, height: r.height };
+        });
         const key = JSON.stringify(rects);
         if (key === reported) return;
         reported = key;
@@ -679,114 +1043,137 @@
         current = state;
         voice = Math.max(0, Math.min(1, Number(state.dictation?.level) || 0));
         draw();
-        if (state.dictation?.phase === "listening" && before !== "listening")
-          requestAnimationFrame(drawBars);
+        if (state.dictation?.phase === "listening" && before !== "listening") requestAnimationFrame(drawBars);
       });
-      window.bubble.onChip?.((chip) => {
-        addChip(chip || {});
-        requestAnimationFrame(reportRects);
-      });
+      window.bubble.onChip?.((chip) => addChip(chip || {}));
 
-      // Pointing at the button opens its menu; it closes a moment after the
-      // pointer leaves (a click on the button keeps it a little longer).
+      // ---- Pointer, clicks and dragging -------------------------------------
+
       if (mode === "bubble") {
-        // The menu opens from the button (and stays from the menu itself),
-        // not from the offer's chip: opening it would move that chip from
-        // under the pointer.
-        const openMenu = () => {
-          if (onOffer || hovering) return;
-          hovering = true;
-          draw();
+        const within = (node, point) => {
+          const r = node.getBoundingClientRect();
+          return r.width > 0 && point.x >= r.left - 2 && point.x <= r.right + 2 && point.y >= r.top - 2 && point.y <= r.bottom + 2;
         };
-        window.bubble.onPointer((now, point) => {
-          over = now;
+        window.bubble.onPointer((over, point) => {
           clearTimeout(collapseTimer);
-          if (over) {
-            // Which part, from where the pointer is (overlay.js says): the
-            // page's own hover is late while the window lets the pointer through.
-            const r = $("offer").getBoundingClientRect();
-            onOffer =
-              !!point &&
-              r.width > 0 &&
-              point.x >= r.x - 2 &&
-              point.x <= r.right + 2 &&
-              point.y >= r.y - 2 &&
-              point.y <= r.bottom + 2;
-            openMenu();
+          if (over && point) {
+            // Over a button: its card. Over the card or the rail between the
+            // buttons: the card stays as it is.
+            const onItem = ITEMS.find((name) => within($(`item-${name}`), point));
+            if (onItem && onItem !== hoverItem) {
+              hoverItem = onItem;
+              if (pinnedItem && pinnedItem !== onItem) pinnedItem = "";
+              draw();
+            }
             return;
           }
-          onOffer = false;
-          collapseTimer = setTimeout(
-            () => {
-              hovering = false;
-              pinned = false;
+          // The settings card waits a little longer (the pointer may only
+          // have slipped off it).
+          collapseTimer = setTimeout(() => {
+            hoverItem = "";
+            draw();
+            collapseTimer = setTimeout(() => {
+              settingsOpen = false;
               draw();
-            },
-            pinned ? 2500 : 600,
-          );
+            }, 2000);
+          }, 450);
         });
 
-        // Drag the circle to put the button anywhere; a click shows its menu:
-        // nothing opens by itself.
+        // Press anywhere on the rail (or the gear) and move to drag it; it
+        // docks to the nearer side of the screen it is let go on. A still
+        // press on a button keeps its card open; on the gear, the settings.
+        // Nothing here opens Mifrat.
         let press = null;
-        $("circle").addEventListener("pointerdown", (event) => {
+        const startPress = (event, target) => {
           if (event.button !== 0) return;
-          press = { x: event.screenX, y: event.screenY, dragging: false };
-          $("circle").setPointerCapture(event.pointerId);
-          // Where the pointer holds the button, before it moves.
+          press = { x: event.screenX, y: event.screenY, dragging: false, target };
+          event.currentTarget.setPointerCapture(event.pointerId);
           window.bubble.drag("press");
-        });
-        $("circle").addEventListener("pointermove", (event) => {
+        };
+        const movePress = (event) => {
           if (!press || press.dragging) return;
-          if (Math.abs(event.screenX - press.x) + Math.abs(event.screenY - press.y) > 4) {
+          if (Math.abs(event.screenX - press.x) + Math.abs(event.screenY - press.y) > 5) {
             press.dragging = true;
+            settingsOpen = false;
+            pinnedItem = "";
+            hoverItem = "";
             window.bubble.drag("start");
           }
-        });
-        // A press that travelled is a drag even when no move event came
-        // through (the window moves under the pointer); only a still press
-        // is a click.
-        $("circle").addEventListener("pointerup", (event) => {
+        };
+        const endPress = (event) => {
           if (!press) return;
-          const travelled =
-            Math.abs(event.screenX - press.x) + Math.abs(event.screenY - press.y) > 4;
+          const travelled = Math.abs(event.screenX - press.x) + Math.abs(event.screenY - press.y) > 5;
           if (press.dragging) window.bubble.drag("end");
           else if (!travelled) {
-            pinned = !pinned;
+            if (press.target === "gear") {
+              settingsOpen = !settingsOpen;
+              if (settingsOpen) pinnedItem = "";
+            } else {
+              const item = ITEMS.find((name) => $(`item-${name}`).contains(event.target)) || "";
+              if (item) {
+                settingsOpen = false;
+                pinnedItem = pinnedItem === item ? "" : item;
+                hoverItem = item;
+              }
+            }
             draw();
           }
           press = null;
-        });
+        };
         const cancelPress = () => {
           if (press?.dragging) window.bubble.drag("end");
           press = null;
         };
-        $("circle").addEventListener("pointercancel", cancelPress);
-        $("circle").addEventListener("lostpointercapture", () => {
-          // pointerup fires first when the press ends normally.
-          setTimeout(cancelPress, 0);
-        });
-        $("circle").addEventListener("contextmenu", (event) => {
-          event.preventDefault();
-          window.bubble.action("menu");
-        });
+        for (const [node, target] of [
+          [$("rail"), "rail"],
+          [$("gear"), "gear"],
+        ]) {
+          node.addEventListener("pointerdown", (event) => startPress(event, target));
+          node.addEventListener("pointermove", movePress);
+          node.addEventListener("pointerup", endPress);
+          node.addEventListener("pointercancel", cancelPress);
+          node.addEventListener("lostpointercapture", () => setTimeout(cancelPress, 0));
+          node.addEventListener("contextmenu", (event) => {
+            event.preventDefault();
+            window.bubble.action("menu");
+          });
+        }
+
+        // The cards' buttons.
+        const onCard = (event) => {
+          const target = event.target.closest("[data-action], [data-setting]");
+          if (!target) return;
+          if (target.dataset.setting) {
+            window.bubble.setting(target.dataset.setting, target.dataset.on !== "1");
+            return;
+          }
+          const action = target.dataset.action;
+          if (action === "pin") {
+            const item = activeItem();
+            pinnedItem = pinnedItem === item ? "" : item;
+            cardKey = "";
+            draw();
+            return;
+          }
+          if (action === "close-settings") {
+            settingsOpen = false;
+            draw();
+            return;
+          }
+          if (action === "dictation-on") {
+            window.bubble.setting("dictation", true);
+            return;
+          }
+          pinnedItem = "";
+          hoverItem = "";
+          settingsOpen = false;
+          window.bubble.action(action);
+          draw();
+        };
+        $("card").addEventListener("click", onCard);
+        $("sheetCard").addEventListener("click", onCard);
       }
 
-      const act = (name) => () => {
-        pinned = false;
-        window.bubble.action(name);
-        draw();
-      };
-      $("meetingBtn").onclick = act("toggle-meeting");
-      $("chatBtn").onclick = act("chat");
-      $("openBtn").onclick = act("open");
-      $("noteBtn").onclick = act("note");
-      $("acceptBtn").onclick = act("accept");
-      $("offer").onclick = () => window.bubble.action("accept");
-      $("offerDismiss").onclick = (event) => {
-        event.stopPropagation();
-        window.bubble.action("dismiss");
-      };
       $("sheetMeeting").onclick = () => window.bubble.action("toggle-meeting");
       $("sheetChat").onclick = () => window.bubble.action("chat");
       $("sheetOpen").onclick = () => window.bubble.action("open");
