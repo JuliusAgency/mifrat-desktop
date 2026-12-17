@@ -4,6 +4,10 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.14.1
+
+- **Mac: the floating button no longer brings Mifrat to the front.** With Mifrat open on another screen, pressing or dragging the button made Mifrat's window take the focus, and the button hid under the pointer before a drag could start. Now the button moves, its menu opens, and Mifrat stays where it is until you press **Open Mifrat**.
+
 ## 1.14.0
 
 - **One small button for everything.** The floating button no longer opens wide windows. What happens comes out of it as a short chip that leaves by itself: a task, a decision or a bug Julius marked in the meeting, an offer to transcribe a call, Julius's answer.

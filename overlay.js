@@ -233,6 +233,7 @@ const STRINGS = {
  *   isMifrat: (url: string) => boolean,
  *   guardContents: (contents: Electron.WebContents) => void,
  *   showMain: () => void,
+ *   mainWindow?: () => Electron.BrowserWindow | null,
  *   command: (command: string, options?: { show?: boolean }) => void,
  *   openPath: (path: string) => void,
  *   restartToUpdate?: () => void,
@@ -308,6 +309,53 @@ function createOverlay(deps) {
   let pointerOver = false;
   /** The part of the button the pointer is on (an index of hotRects), -1 for none. */
   let pointerPart = -1;
+  /** When the pointer was last on the button (or dragging it). */
+  let engagedAt = 0;
+  /** Mifrat's window is kept from taking the focus while the pointer is on the button (Mac). */
+  let mainHeld = false;
+  let mainHeldTimer = null;
+
+  /** The pointer is on the button now, or was a moment ago. */
+  const engaged = () => pointerOver || !!drag || Date.now() - engagedAt < 1500;
+
+  /**
+   * Mac: a press on the button made Mifrat the active app, and its main
+   * window, open on another screen, took the focus: it "jumped up", and the
+   * button (which steps aside when Mifrat is in front) hid under the press,
+   * so a drag never began. While the pointer is on the button the main window
+   * cannot take the focus; it can again a moment after the pointer leaves, and
+   * at once when Mifrat is opened on purpose (releaseMain).
+   * @param {boolean} hold
+   */
+  function holdMain(hold) {
+    if (process.platform !== "darwin") return;
+    clearTimeout(mainHeldTimer);
+    const main = deps.mainWindow?.();
+    if (!main || main.isDestroyed()) {
+      mainHeld = false;
+      return;
+    }
+    if (hold) {
+      // In front already (the button shows a dictation over it): left alone.
+      // By what its focus and blur events said: on a Mac the window can still
+      // answer "focused" while another app is the active one.
+      if (mainHeld || mainActive) return;
+      main.setFocusable(false);
+      mainHeld = true;
+      return;
+    }
+    if (!mainHeld) return;
+    mainHeldTimer = setTimeout(releaseMain, 150);
+  }
+
+  /** Mifrat's window can take the focus again. */
+  function releaseMain() {
+    clearTimeout(mainHeldTimer);
+    if (!mainHeld) return;
+    mainHeld = false;
+    const main = deps.mainWindow?.();
+    if (main && !main.isDestroyed()) main.setFocusable(true);
+  }
   let pointerWatch = null;
 
   const icon = path.join(__dirname, "build", "icon.png");
@@ -488,9 +536,19 @@ function createOverlay(deps) {
       if (part === pointerPart) return;
       pointerPart = part;
       const over = part !== -1;
+      if (over) engagedAt = Date.now();
       if (over !== pointerOver) {
         pointerOver = over;
+        holdMain(over);
         bubble.setIgnoreMouseEvents(!over, { forward: true });
+        // Mifrat came to the front while the pointer was on the button: the
+        // button steps aside now that the pointer has left.
+        if (!over && steppedAside()) {
+          bubble.webContents.send("bubble:pointer", false, { x, y });
+          stopPointerWatch();
+          bubble.hide();
+          return;
+        }
       }
       bubble.webContents.send("bubble:pointer", over, { x, y });
     }, 40);
@@ -501,6 +559,7 @@ function createOverlay(deps) {
     pointerWatch = null;
     pointerOver = false;
     pointerPart = -1;
+    releaseMain();
   }
 
   function setBubbleEnabled(on) {
@@ -804,6 +863,7 @@ function createOverlay(deps) {
     const offer = state.suggestion;
     clearSuggestion();
     if (!offer) return;
+    releaseMain();
     if (offer.kind === "call-ended") deps.command("meeting-stop", { show: true });
     // Julius's answer: the quick chat opens on it, the question asked.
     else if (offer.kind === "answer") openChat(offer.path);
@@ -836,9 +896,11 @@ function createOverlay(deps) {
         break;
       case "open":
         closePanel();
+        releaseMain();
         deps.showMain();
         break;
       case "transcript":
+        releaseMain();
         // The tray panel's line: Mifrat's Meetings page, asked for there.
         // (The floating button's line opens its own longer view instead.)
         closePanel();
@@ -959,6 +1021,9 @@ function createOverlay(deps) {
     mainActive = !!active;
     if (mainActive) {
       if (state.dictation) return;
+      // Under the pointer (a press, a drag, its menu) the button stays; it
+      // steps aside once the pointer leaves (watchPointer).
+      if (pointerOver || drag) return;
       stopPointerWatch();
       if (bubble && !bubble.isDestroyed()) bubble.hide();
       return;
@@ -985,6 +1050,7 @@ function createOverlay(deps) {
           window: w === bubble ? "button" : w === panel ? "panel" : w === chat ? "chat" : "main",
           shown: w.isVisible(),
           front: w.isFocused(),
+          focusable: w.isFocusable(),
           bounds: w.getBounds(),
         })),
       );
@@ -998,6 +1064,10 @@ function createOverlay(deps) {
 
   return {
     setMainActive,
+    /** The pointer is on the floating button (or was a moment ago). */
+    engaged,
+    /** Mifrat is opened on purpose: its window may take the focus at once. */
+    releaseMain,
     start() {
       if (debug) watchForLog();
       setupTray();
