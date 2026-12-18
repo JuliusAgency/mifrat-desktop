@@ -23,7 +23,7 @@
         height: 100%;
         background: transparent;
         overflow: hidden;
-        font: 500 13px/1.2 system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+        font: 500 15px/1.2 system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
         color: var(--ink);
         user-select: none;
       }
@@ -38,9 +38,9 @@
         display: flex;
         align-items: center;
         gap: 10px;
-        height: 36px;
-        padding: 0 14px;
-        border-radius: 18px;
+        height: 46px;
+        padding: 0 20px;
+        border-radius: 23px;
         background: var(--pill);
         border: 1px solid var(--edge);
         box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
@@ -60,7 +60,7 @@
         display: flex;
         align-items: center;
         gap: 3px;
-        height: 18px;
+        height: 26px;
       }
       .bars i {
         display: block;
@@ -144,7 +144,7 @@
         const nodes = bars.children;
         for (let i = 0; i < nodes.length; i += 1) {
           const wobble = 0.6 + 0.4 * Math.sin(frame / 3 + i * 1.7);
-          const h = 4 + Math.min(14, level * 40 * shape[i] * wobble);
+          const h = 4 + Math.min(22, level * 56 * shape[i] * wobble);
           nodes[i].style.height = `${h.toFixed(1)}px`;
         }
         if (phase === "listening") requestAnimationFrame(drawBars);
