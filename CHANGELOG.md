@@ -4,6 +4,12 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.15.3
+
+- **You can see dictation start.** While you hold the key a pill with your voice shows at the bottom of the screen, also when the floating rail is there (it showed only in the rail's small ring before).
+- **Mac: dictation works again after an update.** macOS keeps the Accessibility permission for the exact build it was given to, so after an update it quietly stopped applying while Mifrat still showed as switched on. Now, when the permission is missing, Mifrat clears its own stale entry, asks again and opens the Accessibility page: switch Mifrat on once.
+- **No endless writing.** If Mifrat's page did not answer (signed out, or the window was loading), letting go of the key no longer leaves the dictation spinning for minutes: it says so within a few seconds.
+
 ## 1.15.2
 
 - **Mac: dictation no longer calls Siri.** Dictation is on **Fn** (🌐), and one permission is now enough: allow Mifrat in **Accessibility** and it both hears Fn and types the text. While that is still missing, the stand-in shortcut is **⌥⇧Space** instead of ⌘⇧Space, which called Siri. If macOS itself does something on Fn (switches the language, opens emoji or Apple's dictation), Mifrat tells you and opens Keyboard settings to set **Press 🌐 key to** › **Do Nothing**.

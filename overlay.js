@@ -502,6 +502,9 @@ function createOverlay(deps) {
       hasShadow: false,
       alwaysOnTop: true,
       webPreferences: {
+        // Never focused: on a Mac it would be throttled and the cards' slide
+        // and the voice in the ring could stop part way.
+        backgroundThrottling: false,
         preload: path.join(__dirname, "bubblePreload.js"),
         contextIsolation: true,
         nodeIntegration: false,

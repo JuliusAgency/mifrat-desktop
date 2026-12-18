@@ -30,7 +30,7 @@ const {
 } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
 
 const mac = process.platform === "darwin";
 /** MIFRAT_DICTATION_LOG=<file>: the key helper's lines and the paste, for support. */
@@ -50,7 +50,7 @@ const TAP_MS = 350;
 /** The page must answer a start this fast, or it is not there (signed out). */
 const PAGE_MS = 4000;
 const PILL_W = 460;
-const PILL_H = 50;
+const PILL_H = 60;
 
 const STRINGS = {
   en: {
@@ -67,6 +67,7 @@ const STRINGS = {
     copied: "Copied. Press {paste} to paste",
     allowPaste: "Allow Mifrat in Accessibility to paste. Copied",
     allowKeys: "Allow Mifrat in Accessibility to dictate with {key}",
+    allowAccess: "Dictation needs one permission: switch Mifrat on in Accessibility (the page that opened), then hold Fn",
     fnBusy: "macOS uses 🌐 / Fn too: in Keyboard settings set “Press 🌐 key to” to Do Nothing",
     "ctrl+win": "Ctrl+Win",
     "right-alt": "Right Alt",
@@ -89,6 +90,7 @@ const STRINGS = {
     copied: "הועתק. {paste} להדבקה",
     allowPaste: "אשרו את Mifrat בנגישות כדי להדביק. הועתק",
     allowKeys: "אשרו את Mifrat בנגישות כדי להכתיב עם {key}",
+    allowAccess: "להכתבה צריך הרשאה אחת: הפעילו את Mifrat בנגישות (בעמוד שנפתח), ואז החזיקו Fn",
     fnBusy: "גם macOS משתמש ב-🌐 / Fn: בהגדרות המקלדת הגדירו את „לחיצה על מקש 🌐” ל„לא לעשות דבר”",
     "ctrl+win": "Ctrl+Win",
     "right-alt": "Alt ימני",
@@ -111,6 +113,7 @@ const STRINGS = {
     copied: "Скопировано. {paste} — вставить",
     allowPaste: "Разрешите Mifrat в Универсальном доступе, чтобы вставлять. Скопировано",
     allowKeys: "Разрешите Mifrat в Универсальном доступе, чтобы диктовать с {key}",
+    allowAccess: "Для диктовки нужно одно разрешение: включите Mifrat в Универсальном доступе (открытая страница), затем удерживайте Fn",
     fnBusy: "macOS тоже использует 🌐 / Fn: в настройках клавиатуры выберите «Нажатие 🌐»: «Ничего не делать»",
     "ctrl+win": "Ctrl+Win",
     "right-alt": "Правый Alt",
@@ -184,6 +187,8 @@ function createDictation(deps) {
     downAt: 0,
     /** The key's press that ends hands-free dictation: its release is ignored. */
     endedByPress: false,
+    /** The page said it is listening: the microphone is open. */
+    heard: false,
     level: 0,
     timers: /** @type {NodeJS.Timeout[]} */ ([]),
   };
@@ -213,7 +218,12 @@ function createDictation(deps) {
       hasShadow: false,
       alwaysOnTop: true,
       backgroundColor: "#00000000",
+      // Mac: a panel shows over the app in front without activating Mifrat.
+      ...(mac ? { type: "panel" } : {}),
       webPreferences: {
+        // A window that never has the focus is throttled on a Mac: its fade-in
+        // stopped part way and the pill stayed nearly invisible.
+        backgroundThrottling: false,
         preload: path.join(__dirname, "dictationPreload.js"),
         contextIsolation: true,
         sandbox: true,
@@ -234,27 +244,16 @@ function createDictation(deps) {
   }
 
   /** The dictation whose "to finish" hint was shown already. */
-  let hinted = "";
 
   /** @param {{ phase: string, text?: string, hint?: string }} view */
   function showPill(view, { hideAfter = 0 } = {}) {
     // In the floating button when there is one: the voice and the writing
     // inside it, a notice or a hint as a chip out of it.
-    if (view.phase === "notice") {
-      deps.button?.(null);
-      if (deps.chip?.({ kind: "notice", text: String(view.text || ""), ms: hideAfter || 2600 })) {
-        if (pill && !pill.isDestroyed()) pill.hide();
-        return;
-      }
-    } else if (
-      deps.button?.({ phase: view.phase, level: run.level, handsFree: run.handsFree })
-    ) {
-      if (view.hint && hinted !== run.id) {
-        hinted = run.id;
-        deps.chip?.({ kind: "notice", text: view.hint, ms: 4000 });
-      }
-      return;
-    }
+    // The pill at the bottom of the screen always shows (the owner saw no
+    // sign that dictation had started when it was only the rail's ring); the
+    // rail's dictation button moves with it.
+    if (view.phase === "notice") deps.button?.(null);
+    else deps.button?.({ phase: view.phase, level: run.level, handsFree: run.handsFree });
     const w = pillWindow();
     clearTimeout(pillHide);
     // On the screen with the pointer: where the person is working.
@@ -321,6 +320,7 @@ function createDictation(deps) {
     run.id = `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     run.handsFree = handsFree;
     run.downAt = Date.now();
+    run.heard = false;
     run.level = 0;
     helperSay("esc on");
     // The pill shows at once: the microphone is opening.
@@ -329,7 +329,9 @@ function createDictation(deps) {
     const id = run.id;
     run.timers.push(
       setTimeout(() => {
-        if (run.id !== id || run.phase !== "starting") return;
+        // Also when the key was let go meanwhile: the page never answered,
+        // so nothing is being written down.
+        if (run.id !== id || run.heard) return;
         reset();
         notice(pageReady ? s().noMic : s().signIn, 3500);
       }, PAGE_MS),
@@ -396,6 +398,7 @@ function createDictation(deps) {
     if (!update || String(update.id || "") !== run.id || run.phase === "idle") return;
     const phase = String(update.phase || "");
     if (phase === "listening") {
+      run.heard = true;
       if (run.phase === "starting") run.phase = "listening";
       if (run.phase !== "listening") return;
       const level = Math.max(0, Math.min(1, Number(update.level) || 0));
@@ -597,6 +600,7 @@ function createDictation(deps) {
       return;
     }
     if (line === "error paste" || line === "need paste") {
+      repairPermission();
       if (!pasteDenied) setTimeout(deps.rebuildMenu, 0);
       pasteDenied = true;
       // Said at start (no Accessibility yet): nobody waits for a paste.
@@ -618,6 +622,7 @@ function createDictation(deps) {
     if (line === "error listen") {
       // macOS asks for Accessibility; until then the fallback shortcut.
       setFallback(true);
+      repairPermission();
       if (!listenDenied) {
         listenDenied = true;
         deps.rebuildMenu();
@@ -627,6 +632,41 @@ function createDictation(deps) {
         notice(s().allowKeys.replace("{key}", s()[settings.combo]), 6000);
       }
     }
+  }
+
+  /**
+   * macOS keeps a permission for the exact build it was given to. This app
+   * is not signed with an Apple developer certificate, so every update
+   * quietly voids it while System Settings still shows Mifrat switched on,
+   * and turning it on again does nothing. Once per version, when the helper
+   * finds it missing: remove Mifrat's stale Accessibility and Input
+   * Monitoring entries (only Mifrat's own), start the helper again so macOS
+   * asks afresh, and open the Accessibility page.
+   */
+  let repairing = false;
+  function repairPermission() {
+    if (!mac || repairing) return;
+    const version = app.getVersion();
+    if (settings.permissionResetFor === version) return;
+    repairing = true;
+    settings.permissionResetFor = version;
+    save();
+    debug(`permission reset for ${version}`);
+    const id = "com.mifrat.desktop";
+    execFile("/usr/bin/tccutil", ["reset", "Accessibility", id], () =>
+      execFile("/usr/bin/tccutil", ["reset", "ListenEvent", id], () => {
+        stopHelper();
+        helperStarts = 0;
+        setTimeout(() => {
+          repairing = false;
+          startHelper();
+          void shell.openExternal(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+          );
+          notice(s().allowAccess, 12_000);
+        }, 600);
+      }),
+    );
   }
 
   function stopHelper() {
