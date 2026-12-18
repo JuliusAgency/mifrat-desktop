@@ -74,16 +74,33 @@ jobs:
           EOF
           swiftc -O press.swift -o press
           cat > axread.swift <<'EOF'
-          // axread: the text of the focused field in the app in front (Accessibility).
+          // axread <app name>: the text of the focused field of that app (Accessibility).
           import ApplicationServices
-          let system = AXUIElementCreateSystemWide()
+          import Cocoa
+          let name = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "TextEdit"
+          guard let running = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }) else { print("no (name)"); exit(1) }
+          let appElement = AXUIElementCreateApplication(running.processIdentifier)
           var focused: AnyObject?
-          AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused)
+          let r1 = AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &focused)
           var value: AnyObject?
-          if let element = focused { AXUIElementCopyAttributeValue(element as! AXUIElement, kAXValueAttribute as CFString, &value) }
+          var r2 = AXError.failure
+          if let element = focused { r2 = AXUIElementCopyAttributeValue(element as! AXUIElement, kAXValueAttribute as CFString, &value) }
+          FileHandle.standardError.write("trusted=(AXIsProcessTrusted()) focused=(r1.rawValue) value=(r2.rawValue)
+".data(using: .utf8)!)
           print((value as? String) ?? "")
           EOF
           swiftc -O axread.swift -o axread
+
+      - name: Without the permission, Mifrat asks for it
+        run: |
+          MIFRAT_DICTATION_LOG="$PWD/no-permission.log"             /Applications/Mifrat.app/Contents/MacOS/Mifrat > app-no-permission.log 2>&1 &
+          sleep 25
+          screencapture -x 0-no-permission.png
+          cat no-permission.log || true
+          pkill -f /Applications/Mifrat.app/Contents/MacOS/Mifrat || true
+          pkill -x "System Settings" || true
+          sleep 3
+          grep -q "permission reset for" no-permission.log
 
       - name: Give Mifrat the permissions a person would
         run: |
@@ -119,7 +136,7 @@ jobs:
           sleep 6
           echo "--- page stand-in"; cat page.log
           echo "--- dictation.log"; cat dictation.log || true
-          text="$(./axread)"
+          text="$(./axread TextEdit)"
           echo "--- TextEdit: [$text]"
           echo "$text" | grep -q "Hello from the Mac dictation check"
 

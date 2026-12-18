@@ -218,7 +218,12 @@ function createDictation(deps) {
       hasShadow: false,
       alwaysOnTop: true,
       backgroundColor: "#00000000",
+      // Mac: a panel shows over the app in front without activating Mifrat.
+      ...(mac ? { type: "panel" } : {}),
       webPreferences: {
+        // A window that never has the focus is throttled on a Mac: its fade-in
+        // stopped part way and the pill stayed nearly invisible.
+        backgroundThrottling: false,
         preload: path.join(__dirname, "dictationPreload.js"),
         contextIsolation: true,
         sandbox: true,

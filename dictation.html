@@ -44,17 +44,14 @@
         background: var(--pill);
         border: 1px solid var(--edge);
         box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+        /* Shown and hidden at once, without a fade: on a Mac the window is
+           throttled and a fade could stop part way (a pill nearly invisible). */
         opacity: 0;
-        transform: translateY(6px) scale(0.96);
-        transition:
-          opacity 140ms ease,
-          transform 140ms ease;
         white-space: nowrap;
         max-width: 440px;
       }
       .pill.on {
         opacity: 1;
-        transform: none;
       }
       .bars {
         display: flex;
