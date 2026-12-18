@@ -73,6 +73,17 @@ jobs:
           print("pressed Fn for \(Int(hold)) ms")
           EOF
           swiftc -O press.swift -o press
+          cat > axread.swift <<'EOF'
+          // axread: the text of the focused field in the app in front (Accessibility).
+          import ApplicationServices
+          let system = AXUIElementCreateSystemWide()
+          var focused: AnyObject?
+          AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused)
+          var value: AnyObject?
+          if let element = focused { AXUIElementCopyAttributeValue(element as! AXUIElement, kAXValueAttribute as CFString, &value) }
+          print((value as? String) ?? "")
+          EOF
+          swiftc -O axread.swift -o axread
 
       - name: Give Mifrat the permissions a person would
         run: |
@@ -94,8 +105,9 @@ jobs:
           sleep 8
           node scripts/mac-dictation-check.mjs 9222 > page.log 2>&1 &
           sleep 2
-          osascript -e 'tell application "TextEdit" to activate' -e 'tell application "TextEdit" to make new document'
-          sleep 2
+          printf "" > note.txt
+          open -a TextEdit note.txt
+          sleep 3
           screencapture -x 1-before.png
           ./press 2500 &
           sleep 1.2
@@ -107,7 +119,7 @@ jobs:
           sleep 6
           echo "--- page stand-in"; cat page.log
           echo "--- dictation.log"; cat dictation.log || true
-          text="$(osascript -e 'tell application "TextEdit" to get text of front document')"
+          text="$(./axread)"
           echo "--- TextEdit: [$text]"
           echo "$text" | grep -q "Hello from the Mac dictation check"
 
