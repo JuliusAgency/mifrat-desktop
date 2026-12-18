@@ -5,9 +5,14 @@
 // Built by scripts/build-keys-mac.sh on the macOS runner into build/keys-mac.
 //
 // Lines out (stdout): "ready", "down", "up", "other" (another key while the
-// dictation key is held), "esc", "pasted", "error listen" (no Input
-// Monitoring permission yet), "error paste" (no Accessibility permission),
-// "need paste" (said at start: no Accessibility yet).
+// dictation key is held), "esc", "pasted", "error listen" (macOS does not
+// let it hear the key yet), "error paste" (no Accessibility permission),
+// "need paste" (said at start: no Accessibility yet), "fn busy" (macOS does
+// something of its own when 🌐 / Fn is pressed: switches the language, opens
+// emoji or its own dictation; System Settings › Keyboard › "Press 🌐 key to").
+//
+// One permission is enough, as with Wispr Flow: Accessibility lets it both
+// hear the key and type the text. Input Monitoring alone also hears the key.
 // Lines in (stdin): "combo <fn|right-option|right-command>", "paste",
 // "esc on" / "esc off", "quit".
 //
@@ -104,13 +109,32 @@ func startTap() -> Bool {
   return true
 }
 
-/// Input Monitoring as macOS has it now. A tap can be created without it and
-/// then hears nothing, so the permission is checked on its own.
+/// Whether macOS lets the tap hear keys: Accessibility (which typing the text
+/// needs anyway) or Input Monitoring. A tap can be created without either and
+/// then hears nothing, so the permissions are checked on their own.
 func mayListen() -> Bool {
+  if AXIsProcessTrusted() { return true }
   if #available(macOS 10.15, *) {
     return IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
   }
   return true
+}
+
+/// macOS's own use of the 🌐 / Fn key: 0 is "Do Nothing"; 1 changes the input
+/// source, 2 shows emoji, 3 starts Apple's dictation. Any of those would
+/// happen on every dictation, so the app tells the person how to turn it off.
+func fnBusy() -> Bool {
+  guard combo == "fn" else { return false }
+  // Not set at all (keyboards without 🌐 often have none): not warned about,
+  // rather than a red dot that may be wrong.
+  guard let usage = UserDefaults(suiteName: "com.apple.HIToolbox")?.object(forKey: "AppleFnUsageType") as? Int
+  else { return false }
+  return usage != 0
+}
+
+func sayReady() {
+  say("ready")
+  if fnBusy() { say("fn busy") }
 }
 
 func dropTap() {
@@ -122,17 +146,19 @@ func dropTap() {
 }
 
 if mayListen() && startTap() {
-  say("ready")
+  sayReady()
 } else {
   dropTap()
-  // Asks once: System Settings › Privacy & Security › Input Monitoring.
-  if #available(macOS 10.15, *) { _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) }
+  // Asks once, for Accessibility: the one permission that both hears the key
+  // and types the text (System Settings › Privacy & Security › Accessibility).
+  let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+  _ = AXIsProcessTrustedWithOptions(options)
   say("error listen")
   // Tries again every 3 s, so granting the permission is enough.
   Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { timer in
     if mayListen() && startTap() {
       timer.invalidate()
-      say("ready")
+      sayReady()
     } else {
       dropTap()
     }
@@ -158,6 +184,7 @@ DispatchQueue.global().async {
         if ["fn", "right-option", "right-command"].contains(next) {
           combo = next
           active = false
+          if fnBusy() { say("fn busy") }
         }
       }
     }

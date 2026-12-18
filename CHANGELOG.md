@@ -4,6 +4,11 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.15.2
+
+- **Mac: dictation no longer calls Siri.** Dictation is on **Fn** (🌐), and one permission is now enough: allow Mifrat in **Accessibility** and it both hears Fn and types the text. While that is still missing, the stand-in shortcut is **⌥⇧Space** instead of ⌘⇧Space, which called Siri. If macOS itself does something on Fn (switches the language, opens emoji or Apple's dictation), Mifrat tells you and opens Keyboard settings to set **Press 🌐 key to** › **Do Nothing**.
+- **Dictate as long as you like.** Hands-free dictation no longer stops after six minutes. A long dictation is written down in parts while you speak, so the text still comes quickly when you finish.
+
 ## 1.15.1
 
 - **Run Flows directly in Claude Code.** Connect Claude Code to Mifrat MCP to run a published Flow on your computer. Claude follows each step’s instructions, uses its attached skills and reports progress in Mifrat. You can run these Flows without installing the Julius plugin.

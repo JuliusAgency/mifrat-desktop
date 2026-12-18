@@ -829,7 +829,7 @@
         if (d.needs)
           return (
             head(t.dictation) +
-            `<p class="text">${esc(d.needs === "listen" ? t.allowListen : t.allowPaste)}</p>` +
+            `<p class="text">${esc(d.needs === "listen" ? t.allowListen : d.needs === "fn" ? t.fnBusy : t.allowPaste)}</p>` +
             `<div class="actions">${button(t.openSettings, "dictation-permission", true)}</div>`
           );
         return (

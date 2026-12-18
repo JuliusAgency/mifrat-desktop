@@ -9,9 +9,12 @@
 // The key: a small native helper (native/keys-win.cs, native/keys-mac.swift)
 // reports when the dictation key is pressed and let go, and types the paste
 // shortcut. Hold it to talk; a short tap starts hands-free dictation, and the
-// next press ends it. Esc cancels. Without the helper (it could not start,
-// or macOS has not allowed it yet), Ctrl+Shift+Space / ⌘⇧Space toggles
-// dictation instead and the text is left on the clipboard to paste.
+// next press ends it. Esc cancels. There is no time limit: a long dictation
+// is written down in parts while the person speaks (lib/dictationSession.js).
+// Without the helper (it could not start, or macOS has not allowed it yet),
+// Ctrl+Shift+Space / ⌥⇧Space toggles dictation instead and the text is left
+// on the clipboard to paste. (Not ⌘⇧Space on a Mac: holding ⌘ with Space
+// calls Siri.)
 //
 // The clipboard is borrowed for the paste and given back a moment later,
 // unless something else was copied in between.
@@ -41,11 +44,9 @@ const debug = process.env.MIFRAT_DICTATION_LOG
     }
   : () => {};
 const COMBOS = mac ? ["fn", "right-option", "right-command"] : ["ctrl+win", "right-alt", "right-ctrl"];
-const FALLBACK = "CommandOrControl+Shift+Space";
+const FALLBACK = mac ? "Alt+Shift+Space" : "Control+Shift+Space";
 /** A press shorter than this is a tap: hands-free dictation. */
 const TAP_MS = 350;
-/** Hands-free dictation stops by itself after this long. */
-const MAX_MS = 6 * 60_000;
 /** The page must answer a start this fast, or it is not there (signed out). */
 const PAGE_MS = 4000;
 const PILL_W = 460;
@@ -65,7 +66,8 @@ const STRINGS = {
     failed: "Could not write it down. Try again",
     copied: "Copied. Press {paste} to paste",
     allowPaste: "Allow Mifrat in Accessibility to paste. Copied",
-    allowKeys: "Allow Mifrat in Input Monitoring to dictate with {key}",
+    allowKeys: "Allow Mifrat in Accessibility to dictate with {key}",
+    fnBusy: "macOS uses 🌐 / Fn too: in Keyboard settings set “Press 🌐 key to” to Do Nothing",
     "ctrl+win": "Ctrl+Win",
     "right-alt": "Right Alt",
     "right-ctrl": "Right Ctrl",
@@ -86,7 +88,8 @@ const STRINGS = {
     failed: "לא הצלחנו לכתוב. נסו שוב",
     copied: "הועתק. {paste} להדבקה",
     allowPaste: "אשרו את Mifrat בנגישות כדי להדביק. הועתק",
-    allowKeys: "אשרו את Mifrat בניטור קלט כדי להכתיב עם {key}",
+    allowKeys: "אשרו את Mifrat בנגישות כדי להכתיב עם {key}",
+    fnBusy: "גם macOS משתמש ב-🌐 / Fn: בהגדרות המקלדת הגדירו את „לחיצה על מקש 🌐” ל„לא לעשות דבר”",
     "ctrl+win": "Ctrl+Win",
     "right-alt": "Alt ימני",
     "right-ctrl": "Ctrl ימני",
@@ -107,7 +110,8 @@ const STRINGS = {
     failed: "Не удалось записать. Попробуйте ещё раз",
     copied: "Скопировано. {paste} — вставить",
     allowPaste: "Разрешите Mifrat в Универсальном доступе, чтобы вставлять. Скопировано",
-    allowKeys: "Разрешите Mifrat в Мониторинге ввода, чтобы диктовать с {key}",
+    allowKeys: "Разрешите Mifrat в Универсальном доступе, чтобы диктовать с {key}",
+    fnBusy: "macOS тоже использует 🌐 / Fn: в настройках клавиатуры выберите «Нажатие 🌐»: «Ничего не делать»",
     "ctrl+win": "Ctrl+Win",
     "right-alt": "Правый Alt",
     "right-ctrl": "Правый Ctrl",
@@ -150,7 +154,7 @@ function createDictation(deps) {
   };
   const rtl = () => /^(he|ar)/i.test(String(deps.lang() || app.getLocale() || ""));
   const keyName = () =>
-    helperReady ? s()[settings.combo] : mac ? "⌘⇧Space" : "Ctrl+Shift+Space";
+    helperReady ? s()[settings.combo] : mac ? "⌥⇧Space" : "Ctrl+Shift+Space";
   const pasteKey = mac ? "⌘V" : "Ctrl+V";
 
   /** @type {import("node:child_process").ChildProcess | null} */
@@ -159,8 +163,10 @@ function createDictation(deps) {
   let helperStarts = 0;
   let fallbackOn = false;
   let pasteDenied = false;
-  /** macOS still needs Input Monitoring to hear the key (the helper said so). */
+  /** macOS still needs Accessibility to hear the key (the helper said so). */
   let listenDenied = false;
+  /** macOS does something of its own on 🌐 / Fn (the helper said so). */
+  let fnBusy = false;
   /** @type {((ok: boolean) => void) | null} */
   let pasteWaiter = null;
 
@@ -327,9 +333,6 @@ function createDictation(deps) {
         reset();
         notice(pageReady ? s().noMic : s().signIn, 3500);
       }, PAGE_MS),
-      setTimeout(() => {
-        if (run.id === id && run.phase === "listening") stop();
-      }, MAX_MS),
     );
   }
 
@@ -340,13 +343,14 @@ function createDictation(deps) {
     showRun();
     deps.command({ type: "dictation", action: "stop", id: run.id });
     const id = run.id;
-    // Writing it down never takes this long: give up.
+    // Most of a long dictation is written down while it is spoken; the rest
+    // and the clean-up never take this long: give up.
     run.timers.push(
       setTimeout(() => {
         if (run.id !== id || run.phase !== "working") return;
         reset();
         notice(s().failed);
-      }, 45_000),
+      }, 3 * 60_000),
     );
   }
 
@@ -576,6 +580,7 @@ function createDictation(deps) {
     if (line === "ready") {
       helperReady = true;
       listenDenied = false;
+      fnBusy = false;
       setFallback(false);
       deps.rebuildMenu();
       return;
@@ -600,8 +605,18 @@ function createDictation(deps) {
       pasteWaiter = null;
       return;
     }
+    if (line === "fn busy") {
+      // Said when the key is Fn and macOS switches the language, opens emoji
+      // or its own dictation on it: shown once, and on the rail's card.
+      if (!fnBusy) {
+        fnBusy = true;
+        deps.rebuildMenu();
+        notice(s().fnBusy, 8000);
+      }
+      return;
+    }
     if (line === "error listen") {
-      // macOS asks for Input Monitoring; until then the fallback shortcut.
+      // macOS asks for Accessibility; until then the fallback shortcut.
       setFallback(true);
       if (!listenDenied) {
         listenDenied = true;
@@ -651,6 +666,8 @@ function createDictation(deps) {
   function setCombo(next) {
     if (!COMBOS.includes(next)) return;
     settings.combo = next;
+    // The helper says "fn busy" again if it still applies.
+    fnBusy = false;
     save();
     helperSay(`combo ${next}`);
     deps.rebuildMenu();
@@ -659,22 +676,36 @@ function createDictation(deps) {
   return {
     /**
      * For the floating button's Dictation card: on or off, the key, and what
-     * macOS still needs ("listen": Input Monitoring, "paste": Accessibility).
+     * macOS still needs ("listen" and "paste": Accessibility; "fn": its own
+     * use of 🌐 / Fn turned off in Keyboard settings).
      */
     status() {
       return {
         enabled: !!settings.enabled,
         key: keyName(),
         ready: helperReady,
-        needs: !mac ? "" : listenDenied ? "listen" : pasteDenied ? "paste" : "",
+        needs: !mac
+          ? ""
+          : listenDenied
+            ? "listen"
+            : pasteDenied
+              ? "paste"
+              : fnBusy && settings.combo === "fn"
+                ? "fn"
+                : "",
       };
     },
     setEnabled,
     /** macOS: the Privacy pane the dictation still needs. */
     openPermission() {
       if (!mac) return;
-      const pane = listenDenied ? "Privacy_ListenEvent" : "Privacy_Accessibility";
-      void shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${pane}`);
+      if (!listenDenied && !pasteDenied && fnBusy) {
+        void shell.openExternal("x-apple.systempreferences:com.apple.Keyboard-Settings.extension");
+        return;
+      }
+      void shell.openExternal(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+      );
     },
     start() {
       if (settings.enabled) startHelper();
