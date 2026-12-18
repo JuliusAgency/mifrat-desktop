@@ -39,7 +39,7 @@ if (TRUSTED.has(location.origin)) {
       }),
     /**
      * Runs a published flow (`flowId`) on this computer: Claude Code in the
-     * project's folder with the Julius plugin's julius-flow skill, for one
+     * project's folder with Mifrat MCP, for one
      * task (`sprint_task`, `task_fix`) or a whole sprint (`sprint`). The app
      * asks the person first. From 1.11.1 it runs as a Claude Code chat of this
      * app in Auto mode and resolves { ok: true, folder, localId } (open the chat

@@ -205,8 +205,7 @@ function launch(folder, text, askFor) {
 
 /**
  * "Run the flow on this computer": Claude Code, in the project's folder,
- * runs the published flow the page names through the Julius plugin's julius-flow
- * skill, which walks it step by step through Mifrat (flow_local_run_start /
+ * runs the published flow the page names step by step through Mifrat MCP (flow_local_run_start /
  * _next / _report). What the page may ask: localFlowRequest.js.
  *
  * It runs as a Claude Code chat inside Mifrat (localSessions.js), in Auto
@@ -222,7 +221,7 @@ async function runFlowLocal(win, req, startChat) {
   const folder = await confirmFolder(win, r.projectId, r.projectName, {
     message: "Run this flow on this computer?",
     detail: (where) =>
-      `${r.isSprint ? `Sprint: ${r.sprintName}` : r.title}${r.flowName ? `\nFlow: ${r.flowName}` : ""}\n\nFolder: ${where}\n\nClaude Code runs the flow's published version step by step with the Julius plugin (julius-flow), in a Claude Code chat here in Mifrat, in Auto mode: safe steps run on their own and it asks before anything risky. Mifrat shows each step as it goes. It uses your own Claude login and git access.`,
+      `${r.isSprint ? `Sprint: ${r.sprintName}` : r.title}${r.flowName ? `\nFlow: ${r.flowName}` : ""}\n\nFolder: ${where}\n\nClaude Code runs the flow's published version step by step through Mifrat MCP, in a Claude Code chat here in Mifrat, in Auto mode: safe steps run on their own and it asks before anything risky. Mifrat shows each step as it goes. It uses your own Claude login and git access.`,
   });
   if (!folder) return { ok: false, reason: "cancelled" };
   fs.mkdirSync(dataDir(), { recursive: true });

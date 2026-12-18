@@ -4,6 +4,10 @@ Each release's notes on GitHub come from its section here
 (`.github/workflows/release.yml`). Add a `## <version>` section before you
 publish. Write it for the people who use the app, not for developers.
 
+## 1.15.1
+
+- **Run Flows directly in Claude Code.** Connect Claude Code to Mifrat MCP to run a published Flow on your computer. Claude follows each step’s instructions, uses its attached skills and reports progress in Mifrat. You can run these Flows without installing the Julius plugin.
+
 ## 1.15.0
 
 - **A rail on the side of the screen.** The floating button is now a black rail docked to the side of the screen, with Julius, the meeting and dictation, each a round button with a ring and a word under it. Point at one and its card slides out: ask Julius or open Mifrat, transcribe or stop with the clock, see your dictation key. Click a button (or the pin) to keep its card open.
