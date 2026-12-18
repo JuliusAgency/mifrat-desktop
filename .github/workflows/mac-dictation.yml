@@ -1,0 +1,108 @@
+# Dictation on GitHub's macOS machines, run by hand: installs the latest
+# release, gives Mifrat (and its key helper) the Accessibility and Input
+# Monitoring permissions a person would, presses Fn by script, and keeps what
+# the key helper and the app said, with screenshots while Fn is held.
+name: mac-dictation
+
+on:
+  workflow_dispatch:
+
+jobs:
+  dictation:
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the latest dmg
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern "Mifrat-mac-arm64.dmg"
+          hdiutil attach -nobrowse -mountpoint /Volumes/Mifrat Mifrat-mac-arm64.dmg
+          cp -R /Volumes/Mifrat/Mifrat.app /Applications/
+          hdiutil detach /Volumes/Mifrat
+          xattr -cr /Applications/Mifrat.app
+          sw_vers
+          defaults read /Applications/Mifrat.app/Contents/Info.plist CFBundleShortVersionString
+          ls -l /Applications/Mifrat.app/Contents/Resources/keys-mac
+          file /Applications/Mifrat.app/Contents/Resources/keys-mac
+          codesign -dv --verbose=2 /Applications/Mifrat.app/Contents/Resources/keys-mac 2>&1 || true
+          codesign -dv --verbose=2 /Applications/Mifrat.app 2>&1 | head -8 || true
+          defaults read com.apple.HIToolbox AppleFnUsageType 2>&1 || true
+
+      - name: Build the Fn presser
+        run: |
+          cat > press.swift <<'EOF'
+          // press <hold ms> [keycode]: Fn down (flagsChanged with the Fn flag), wait, Fn up.
+          import CoreGraphics
+          import Foundation
+          let hold = Double(CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "1500") ?? 1500
+          let code = CGKeyCode(Int(CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "63") ?? 63)
+          func post(_ down: Bool) {
+            let source = CGEventSource(stateID: .hidSystemState)
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else {
+              print("no event"); return
+            }
+            event.type = .flagsChanged
+            event.flags = down ? .maskSecondaryFn : []
+            event.post(tap: .cghidEventTap)
+          }
+          post(true)
+          usleep(UInt32(hold * 1000))
+          post(false)
+          print("pressed Fn (\(code)) for \(Int(hold)) ms")
+          EOF
+          swiftc -O press.swift -o press
+
+      - name: Give Mifrat the permissions
+        run: |
+          now=$(date +%s)
+          for db in "/Library/Application Support/com.apple.TCC/TCC.db" "$HOME/Library/Application Support/com.apple.TCC/TCC.db"; do
+            for service in kTCCServiceAccessibility kTCCServiceListenEvent kTCCServicePostEvent; do
+              sudo sqlite3 "$db" "INSERT OR REPLACE INTO access VALUES('$service','com.mifrat.desktop',0,2,4,1,NULL,NULL,0,'UNUSED',NULL,0,$now,NULL,NULL,'UNUSED',$now);" || true
+              sudo sqlite3 "$db" "INSERT OR REPLACE INTO access VALUES('$service','/Applications/Mifrat.app/Contents/Resources/keys-mac',1,2,4,1,NULL,NULL,0,'UNUSED',NULL,0,$now,NULL,NULL,'UNUSED',$now);" || true
+            done
+            sudo sqlite3 "$db" "SELECT service, client, auth_value FROM access WHERE client LIKE '%ifrat%' OR client LIKE '%provisioner%' OR client LIKE '%bash%';" || true
+          done
+
+      - name: The key helper on its own
+        run: |
+          mkfifo helper.in
+          (sleep 30 > helper.in &)
+          /Applications/Mifrat.app/Contents/Resources/keys-mac fn < helper.in > helper.out 2>&1 &
+          sleep 3
+          ./press 1200
+          sleep 1
+          ./press 400
+          sleep 1
+          cat helper.out
+
+      - name: The app, Fn held
+        run: |
+          MIFRAT_DICTATION_LOG="$PWD/dictation.log" MIFRAT_OVERLAY_LOG="$PWD/overlay.log" \
+            /Applications/Mifrat.app/Contents/MacOS/Mifrat --remote-debugging-port=9222 > app.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -s http://127.0.0.1:9222/json | grep -q '"url": "https://mifrat.com' && break
+            sleep 2
+          done
+          sleep 10
+          screencapture -x before.png
+          ./press 3000 &
+          sleep 1.2
+          screencapture -x holding.png
+          sleep 3
+          screencapture -x after.png
+          sleep 3
+          screencapture -x later.png
+          echo "--- dictation.log"; cat dictation.log || true
+          echo "--- overlay.log (no window lines)"; grep -v ' windows ' overlay.log | tail -40 || true
+          echo "--- app.log"; tail -40 app.log || true
+          ps -ax | grep -i keys-mac | grep -v grep || echo "no keys-mac process"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-dictation
+          path: |
+            *.png
+            *.log
+            helper.out
