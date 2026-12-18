@@ -78,15 +78,14 @@ jobs:
           import ApplicationServices
           import Cocoa
           let name = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "TextEdit"
-          guard let running = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }) else { print("no (name)"); exit(1) }
+          guard let running = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }) else { print("no \(name)"); exit(1) }
           let appElement = AXUIElementCreateApplication(running.processIdentifier)
           var focused: AnyObject?
           let r1 = AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &focused)
           var value: AnyObject?
           var r2 = AXError.failure
           if let element = focused { r2 = AXUIElementCopyAttributeValue(element as! AXUIElement, kAXValueAttribute as CFString, &value) }
-          FileHandle.standardError.write("trusted=(AXIsProcessTrusted()) focused=(r1.rawValue) value=(r2.rawValue)
-".data(using: .utf8)!)
+          FileHandle.standardError.write("trusted=\(AXIsProcessTrusted()) focused=\(r1.rawValue) value=\(r2.rawValue)\n".data(using: .utf8)!)
           print((value as? String) ?? "")
           EOF
           swiftc -O axread.swift -o axread
